@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateProfileAction } from "../services/profile.actions";
 import { initialProfileState } from "../types/profile.types";
-import { FormAlert } from "@/features/auth/components/form-alert";
+import { FormAlert } from "@/components/ui/form-alert";
 
 type ProfileFormProps = {
   initialDisplayName: string | null;

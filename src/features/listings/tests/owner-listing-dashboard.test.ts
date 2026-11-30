@@ -10,8 +10,8 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: supabaseMocks.createClient,
 }))
 
-import { getOwnerListingDashboard } from "@/features/listings/services/listing.service"
-import { categoryId, listingId, sellerId } from "@/features/listings/tests/fixtures"
+import { getOwnerListingDashboard } from "../services/listing.service"
+import { categoryId, listingId, sellerId } from "./fixtures"
 
 type QueryResult = {
   data: unknown

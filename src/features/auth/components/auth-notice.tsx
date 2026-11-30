@@ -2,11 +2,12 @@
 
 import { useSearchParams } from "next/navigation"
 
+import { FormAlert } from "@/components/ui/form-alert"
+
 import { getAuthNotice } from "../utils/auth-notice"
-import { FormAlert } from "./form-alert"
 
 /**
- * Avisos vindos de redirecionamentos (por exemplo, link expirado).
+ * Notices carried over from redirects (for example, an expired link).
  */
 export function AuthNotice() {
   const searchParams = useSearchParams()

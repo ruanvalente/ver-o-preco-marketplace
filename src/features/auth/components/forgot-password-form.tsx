@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useActionState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { FormAlert } from "@/components/ui/form-alert"
 
 import { useFocusFirstError } from "../hooks/use-focus-first-error"
 import { validateForgotPasswordForm } from "../schemas/auth.schemas"
@@ -15,7 +16,6 @@ import {
 } from "../types/auth.types"
 import { AuthInput } from "./auth-input"
 import { AuthNotice } from "./auth-notice"
-import { FormAlert } from "./form-alert"
 
 const FIELDS: readonly AuthField[] = ["email"]
 

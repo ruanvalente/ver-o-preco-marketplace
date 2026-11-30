@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { FormAlert } from "@/components/ui/form-alert"
 
 import { PARA_MUNICIPALITIES } from "../data/para-municipalities"
 import { useFocusFirstError } from "../hooks/use-focus-first-error"
@@ -27,7 +28,6 @@ import { AuthSelect } from "./create-account/auth-select"
 import { ConsentCheckbox } from "./create-account/consent-checkbox"
 import { PasswordRequirements } from "./create-account/password-requirements"
 import { RegistrationSuccess } from "./create-account/registration-success"
-import { FormAlert } from "./form-alert"
 import { PasswordInput } from "./password-input"
 
 const FIELDS: readonly AuthField[] = [
@@ -68,8 +68,8 @@ async function submitRegistration(
   previousState: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  // Validação imediata no cliente. O Server Action revalida antes de
-  // qualquer chamada ao Supabase.
+  // Immediate client-side validation. The Server Action validates again before
+  // any Supabase call.
   const validation = validateRegisterForm(formData)
 
   if (!validation.ok) {

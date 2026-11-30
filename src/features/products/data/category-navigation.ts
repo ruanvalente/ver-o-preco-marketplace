@@ -1,9 +1,9 @@
 /**
- * Navegação de categorias.
+ * Category navigation data.
  *
- * Mantida separada do conteúdo visual para que o Client Component da barra de
- * categorias não carregue ícones, mocks de produtos e demais dados de
- * apresentação no bundle do navegador.
+ * Kept separate from visual content so the category bar's Client Component
+ * does not pull icons, product mocks and other presentation data into the
+ * browser bundle.
  */
 
 export type CategoryNavigationItem = {
@@ -40,6 +40,7 @@ export const categoryNavigationItems: CategoryNavigationItem[] = [
     label: "Moda & Beleza",
     href: "/products?category=moda",
   },
+  { id: "games", label: "Games", href: "/products?category=games" },
   {
     id: "esportes",
     label: "Esportes & Lazer",

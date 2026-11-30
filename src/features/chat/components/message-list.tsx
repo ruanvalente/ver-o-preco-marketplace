@@ -1,14 +1,9 @@
 "use client"
 
 import Image from "next/image"
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type RefObject,
-} from "react"
+import type { RefObject } from "react"
 
-import { getChatImageUrl } from "../services/chat-storage.service"
+import { useChatImageUrl } from "../hooks/use-chat-image-url"
 import type { ChatMessage } from "../types/chat.types"
 
 type MessageListProps = {
@@ -37,76 +32,8 @@ function PrivateChatImage({
   path: string
   initialUrl: string | null
 }) {
-  const [imageUrl, setImageUrl] = useState(initialUrl)
-  const [attemptedUrl, setAttemptedUrl] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(!initialUrl)
-  const [error, setError] = useState<string | null>(null)
-
-  const refreshUrl = useCallback(async () => {
-    try {
-      const result = await getChatImageUrl(path)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      setImageUrl(result.data)
-    } catch (requestError) {
-      console.error("[chat] refresh image URL", requestError)
-      setError("Não foi possível abrir esta imagem.")
-    } finally {
-      setIsLoading(false)
-    }
-  }, [path])
-
-  useEffect(() => {
-    if (initialUrl) {
-      return
-    }
-
-    let active = true
-
-    void getChatImageUrl(path)
-      .then((result) => {
-        if (!active) {
-          return
-        }
-
-        if (result.ok) {
-          setImageUrl(result.data)
-        } else {
-          setError(result.error)
-        }
-      })
-      .catch((requestError: unknown) => {
-        console.error("[chat] load image URL", requestError)
-        if (active) {
-          setError("Não foi possível abrir esta imagem.")
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [initialUrl, path])
-
-  function handleImageError() {
-    if (imageUrl && attemptedUrl !== imageUrl) {
-      setAttemptedUrl(imageUrl)
-      setIsLoading(true)
-      setError(null)
-      void refreshUrl()
-      return
-    }
-
-    setError("Não foi possível carregar esta imagem.")
-  }
+  const { imageUrl, isLoading, error, handleImageError, retry } =
+    useChatImageUrl({ path, initialUrl })
 
   if (error) {
     return (
@@ -114,12 +41,7 @@ function PrivateChatImage({
         <p className="text-sm">{error}</p>
         <button
           type="button"
-          onClick={() => {
-            setAttemptedUrl(null)
-            setIsLoading(true)
-            setError(null)
-            void refreshUrl()
-          }}
+          onClick={retry}
           className="min-h-11 rounded-md px-2 text-xs font-medium underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           Tentar carregar de novo

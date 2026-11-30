@@ -1,4 +1,4 @@
-import { getProfileById } from "../services/profile.service";
+import { getProfile } from "../services/profile.service";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MapPin } from "lucide-react";
@@ -8,7 +8,7 @@ type PublicProfilePageProps = {
 };
 
 export async function PublicProfilePage({ userId }: PublicProfilePageProps) {
-  const profile = await getProfileById(userId);
+  const profile = await getProfile(userId);
 
   if (!profile) {
     return (

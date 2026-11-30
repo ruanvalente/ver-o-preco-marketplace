@@ -1,32 +1,27 @@
-import Link from "next/link"
-import { connection } from "next/server"
-
-import { Button } from "@/components/ui/button"
-
-import {
-  getProductCategories,
-  getProducts,
-} from "../../services/products.service"
-import { getFavoriteProductIds } from "@/features/favorites/services/favorites.service"
-import type { ProductFilters } from "../../types/product.types"
+import type {
+  ProductCategorySummary,
+  ProductFilters,
+  ProductPage,
+} from "../../types/product.types"
 import { formatListingCount } from "../../utils/format"
 import {
   buildProductsHref,
   getActiveFilterCount,
   hasActiveFilters,
-  parseProductFilters,
-  type RawSearchParams,
 } from "../../utils/query"
 import { ProductEmptyState } from "../product-empty-state"
-import { ProductErrorState } from "../product-error-state"
 import { ProductGrid } from "../product-grid"
 import { MobileProductFilters } from "./mobile-product-filters"
 import { ProductFiltersForm } from "./product-filters-form"
+import { ProductPageOutOfRange } from "./product-page-out-of-range.ui"
 import { ProductPagination } from "./product-pagination"
 import { ProductSortLinks } from "./product-sort-links"
 
 type ProductsCatalogProps = {
-  searchParams: Promise<RawSearchParams>
+  filters: ProductFilters
+  categories: ProductCategorySummary[]
+  page: ProductPage
+  favoriteProductIds: string[]
 }
 
 function ResultsSummary({
@@ -58,35 +53,15 @@ function ResultsSummary({
 }
 
 /**
- * Resultados do catálogo público.
- *
- * A URL é a fonte de verdade da busca: filtros, ordenação e paginação vivem em
- * `searchParams`, o que mantém a página compartilhável e renderizada no
- * servidor. O componente é assíncrono e deve ser envolvido por `<Suspense>` na
- * rota, já que lê dados de runtime.
+ * Public catalog results. The route resolves filters, listings and favorite
+ * IDs once and passes them down, so this component only renders its inputs.
  */
-export async function ProductsCatalog({ searchParams }: ProductsCatalogProps) {
-  await connection()
-  const filters = parseProductFilters(await searchParams)
-
-  const [categoriesResult, productsResult] = await Promise.all([
-    getProductCategories(),
-    getProducts(filters),
-  ])
-
-  if (!categoriesResult.ok) {
-    return <ProductErrorState message={categoriesResult.error} />
-  }
-
-  if (!productsResult.ok) {
-    return <ProductErrorState message={productsResult.error} />
-  }
-
-  const categories = categoriesResult.data
-  const page = productsResult.data
-  const favoriteIdsResult = await getFavoriteProductIds(
-    page.items.map((product) => product.id),
-  )
+export function ProductsCatalog({
+  filters,
+  categories,
+  page,
+  favoriteProductIds,
+}: ProductsCatalogProps) {
   const activeFilterCount = getActiveFilterCount(filters)
   const searchKey = buildProductsHref(filters)
 
@@ -128,24 +103,12 @@ export async function ProductsCatalog({ searchParams }: ProductsCatalogProps) {
           {page.items.length > 0 ? (
             <ProductGrid
               products={page.items}
-              favoriteProductIds={
-                favoriteIdsResult.ok ? favoriteIdsResult.data : []
-              }
+              favoriteProductIds={favoriteProductIds}
             />
           ) : page.total > 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
-              <h2 className="text-headline-sm font-semibold text-foreground">
-                Esta página não existe
-              </h2>
-              <p className="mt-2 max-w-md text-pretty text-sm leading-relaxed text-muted-foreground">
-                Os anúncios que você procura estão em outra página.
-              </p>
-              <Button asChild className="mt-6">
-                <Link href={buildProductsHref(filters, { page: 1 })}>
-                  Voltar para a primeira página
-                </Link>
-              </Button>
-            </div>
+            <ProductPageOutOfRange
+              firstPageHref={buildProductsHref(filters, { page: 1 })}
+            />
           ) : (
             <ProductEmptyState
               hasFilters={hasActiveFilters(filters)}
