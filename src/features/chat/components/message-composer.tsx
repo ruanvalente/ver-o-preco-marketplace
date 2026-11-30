@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useRef } from "react"
 import { ImagePlus, LoaderCircle, Send, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -10,15 +10,7 @@ import {
   CHAT_IMAGE_ACCEPT,
   CHAT_MESSAGE_MAX_LENGTH,
 } from "../constants"
-import { validateChatImageFile } from "../schemas/chat.schemas"
-import {
-  sendChatImageAction,
-  sendChatTextAction,
-} from "../services/chat.actions"
-import {
-  deleteChatImage,
-  uploadChatImage,
-} from "../services/chat-storage.service"
+import { useSendChatMessage } from "../hooks/use-send-chat-message"
 import type { ChatMessage } from "../types/chat.types"
 
 type MessageComposerProps = {
@@ -36,33 +28,40 @@ export function MessageComposer({
   onTyping,
   onStopTyping,
 }: MessageComposerProps) {
-  const [text, setText] = useState("")
-  const [image, setImage] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [isSending, setIsSending] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const previewUrlRef = useRef<string | null>(null)
 
-  useEffect(() => {
-    return () => {
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current)
-      }
+  const clearFileInput = useCallback(() => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ""
     }
   }, [])
 
-  function clearImageSelection() {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current)
-      previewUrlRef.current = null
-    }
+  const {
+    text,
+    handleTextChange,
+    image,
+    previewUrl,
+    error,
+    isSending,
+    selectImage,
+    clearImageSelection,
+    sendMessage,
+  } = useSendChatMessage({
+    conversationId,
+    userId,
+    onMessageSent,
+    onStopTyping,
+    onImageCleared: clearFileInput,
+  })
 
-    setPreviewUrl(null)
-    setImage(null)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ""
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const textSent = await sendMessage()
+
+    if (textSent && textareaRef.current) {
+      textareaRef.current.style.height = "auto"
     }
   }
 
@@ -71,106 +70,13 @@ export function MessageComposer({
       return
     }
 
-    const validation = validateChatImageFile(file)
-
-    if (!validation.ok) {
-      setError(validation.error)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ""
-      }
-      return
-    }
-
-    setError(null)
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current)
-    }
-    const url = URL.createObjectURL(file)
-    previewUrlRef.current = url
-    setPreviewUrl(url)
-    setImage(file)
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-
-    const content = text.trim()
-
-    if ((!content && !image) || isSending) {
-      return
-    }
-
-    setIsSending(true)
-    setError(null)
-    onStopTyping()
-    let uploadedPath: string | null = null
-
-    try {
-      if (image) {
-        const upload = await uploadChatImage(conversationId, userId, image)
-
-        if (!upload.ok) {
-          setError(upload.error)
-          return
-        }
-        uploadedPath = upload.data
-
-        const sentImage = await sendChatImageAction(
-          conversationId,
-          upload.data,
-        )
-
-        if (!sentImage.ok) {
-          const cleanup = await deleteChatImage(upload.data)
-          if (cleanup.ok) {
-            uploadedPath = null
-          }
-          setError(
-            cleanup.ok
-              ? sentImage.error
-              : `${sentImage.error} A imagem poderá permanecer armazenada temporariamente.`,
-          )
-          return
-        }
-
-        uploadedPath = null
-        onMessageSent(sentImage.data)
-        clearImageSelection()
-      }
-
-      if (content) {
-        const sentText = await sendChatTextAction(conversationId, content)
-
-        if (!sentText.ok) {
-          setError(sentText.error)
-          return
-        }
-
-        onMessageSent(sentText.data)
-        setText("")
-        if (textareaRef.current) {
-          textareaRef.current.style.height = "auto"
-        }
-      }
-    } catch (sendError) {
-      console.error("[chat] send message", sendError)
-      if (uploadedPath) {
-        const cleanup = await deleteChatImage(uploadedPath)
-        setError(
-          cleanup.ok
-            ? "Não foi possível enviar a mensagem. Tente novamente."
-            : "Não foi possível enviar a mensagem e a imagem poderá permanecer armazenada temporariamente.",
-        )
-      } else {
-        setError("Não foi possível enviar a mensagem. Tente novamente.")
-      }
-    } finally {
-      setIsSending(false)
+    if (!selectImage(file)) {
+      clearFileInput()
     }
   }
 
-  function handleTextChange(value: string) {
-    setText(value)
+  function handleTextInput(value: string) {
+    handleTextChange(value)
 
     if (value.trim()) {
       onTyping()
@@ -246,7 +152,7 @@ export function MessageComposer({
           disabled={isSending}
           className="max-h-32 min-h-11 flex-1 resize-y rounded-lg border bg-background px-3 py-2.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 sm:text-sm"
           onChange={(event) => {
-            handleTextChange(event.currentTarget.value)
+            handleTextInput(event.currentTarget.value)
             event.currentTarget.style.height = "auto"
             event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 128)}px`
           }}

@@ -1,8 +1,19 @@
 import type { Metadata } from "next"
+import { connection } from "next/server"
 import { Suspense } from "react"
 
+import { getFavoriteProductIds } from "@/features/favorites/services/favorites.service"
 import { ProductsCatalog } from "@/features/products/components/catalog/products-catalog"
 import { ProductsCatalogSkeleton } from "@/features/products/components/catalog/products-catalog-skeleton"
+import { ProductErrorState } from "@/features/products/components/product-error-state"
+import {
+  getProductCategories,
+  getProducts,
+} from "@/features/products/services/products.service"
+import {
+  parseProductFilters,
+  type RawSearchParams,
+} from "@/features/products/utils/query"
 
 export const metadata: Metadata = {
   title: "Explorar produtos — Ver-o-Preço",
@@ -15,10 +26,51 @@ type ProductsPageProps = {
 }
 
 /**
- * Catálogo público de produtos.
+ * Resolves the catalog request once and hands the result to the view.
+ * Favorite IDs are read here so products components stay independent of the
+ * favorites service.
+ */
+export async function ProductsCatalogSection({
+  searchParams,
+}: {
+  searchParams: Promise<RawSearchParams>
+}) {
+  await connection()
+  const filters = parseProductFilters(await searchParams)
+
+  const [categoriesResult, productsResult] = await Promise.all([
+    getProductCategories(),
+    getProducts(filters),
+  ])
+
+  if (!categoriesResult.ok) {
+    return <ProductErrorState message={categoriesResult.error} />
+  }
+
+  if (!productsResult.ok) {
+    return <ProductErrorState message={productsResult.error} />
+  }
+
+  const page = productsResult.data
+  const favoriteIdsResult = await getFavoriteProductIds(
+    page.items.map((product) => product.id),
+  )
+
+  return (
+    <ProductsCatalog
+      filters={filters}
+      categories={categoriesResult.data}
+      page={page}
+      favoriteProductIds={favoriteIdsResult.ok ? favoriteIdsResult.data : []}
+    />
+  )
+}
+
+/**
+ * Public product catalog.
  *
- * O cabeçalho é estático e entra no shell da página. Os resultados dependem de
- * `searchParams` e são transmitidos dentro de um limite de Suspense próprio.
+ * The header is static and part of the page shell. Results depend on
+ * `searchParams` and are streamed inside their own Suspense boundary.
  */
 export default function ProductsPage({ searchParams }: ProductsPageProps) {
   return (
@@ -35,7 +87,7 @@ export default function ProductsPage({ searchParams }: ProductsPageProps) {
 
       <div className="mt-8">
         <Suspense fallback={<ProductsCatalogSkeleton />}>
-          <ProductsCatalog searchParams={searchParams} />
+          <ProductsCatalogSection searchParams={searchParams} />
         </Suspense>
       </div>
     </main>

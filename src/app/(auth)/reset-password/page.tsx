@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import { Button } from "@/components/ui/button"
 import { AuthFormSkeleton } from "@/features/auth/components/auth-form-skeleton"
 import { AuthShell } from "@/features/auth/components/auth-shell"
-import { FormAlert } from "@/features/auth/components/form-alert"
+import { FormAlert } from "@/components/ui/form-alert"
 import { ResetPasswordForm } from "@/features/auth/components/reset-password-form"
 import { getCurrentUser } from "@/features/auth/services/session.service"
 

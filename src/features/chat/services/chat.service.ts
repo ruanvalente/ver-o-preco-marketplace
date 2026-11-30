@@ -17,6 +17,7 @@ import {
   isChatCursorTimestamp,
   isConversationId,
 } from "../schemas/chat.schemas";
+import { mapChatMessage, type ChatMessageRow } from "./chat-message.service";
 import { countUnreadConversationsPaginated } from "./unread-count.service";
 
 const CHAT_LOAD_ERROR = "Não foi possível carregar suas conversas.";
@@ -94,17 +95,6 @@ type ConversationRow = {
     display_name: string | null;
     avatar_path: string | null;
   }>;
-};
-
-type MessageRow = {
-  id: string;
-  conversation_id: string;
-  sender_id: string;
-  message_type: string;
-  content: string | null;
-  attachment_path: string | null;
-  created_at: string;
-  read_at: string | null;
 };
 
 function firstRelation<T>(value: Relation<T>): T | null {
@@ -222,33 +212,16 @@ function mapConversationDetails(
   };
 }
 
-function mapMessage(
-  row: MessageRow,
-  imageUrl: string | null = null,
-): ChatMessage {
-  return {
-    id: row.id,
-    conversationId: row.conversation_id,
-    senderId: row.sender_id,
-    type: row.message_type === "image" ? "image" : "text",
-    content: row.content,
-    attachmentPath: row.attachment_path,
-    imageUrl,
-    createdAt: row.created_at,
-    readAt: row.read_at,
-  };
-}
-
 type ParticipationResult =
   | { ok: true }
   | { ok: false; reason: "forbidden" | "unavailable" };
 
 /**
- * Double-check de participação no servidor, independente da RLS.
+ * Server-side participation check, independent of RLS.
  *
- * A RPC lê `auth.uid()` da sessão, então um `conversation_id` enviado pelo
- * cliente nunca autoriza o acesso. Falhas de leitura da sessão ou do banco
- * negam a operação, em vez de liberá-la.
+ * The RPC reads `auth.uid()` from the session, so a `conversation_id` supplied
+ * by the client never grants access. Session or database read failures deny
+ * the operation instead of allowing it.
  */
 export async function checkConversationParticipation(
   conversationId: string,
@@ -276,7 +249,7 @@ export async function checkConversationParticipation(
 
 async function addSignedImageUrls(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  messages: MessageRow[],
+  messages: ChatMessageRow[],
 ): Promise<ChatMessage[]> {
   const paths = [
     ...new Set(
@@ -304,7 +277,7 @@ async function addSignedImageUrls(
         "[chat] addSignedImageUrls",
         participantError ?? "not a participant",
       );
-      return messages.map((message) => mapMessage(message));
+      return messages.map((message) => mapChatMessage(message));
     }
 
     const { data, error } = await supabase.storage
@@ -325,7 +298,7 @@ async function addSignedImageUrls(
   }
 
   return messages.map((message) =>
-    mapMessage(
+    mapChatMessage(
       message,
       message.attachment_path
         ? (imageUrls.get(message.attachment_path) ?? null)
@@ -467,7 +440,7 @@ export async function getConversationMessages(
   const supabase = await createClient();
   let query = supabase
     .from("messages")
-    .select<typeof MESSAGE_SELECT, MessageRow>(MESSAGE_SELECT)
+    .select<typeof MESSAGE_SELECT, ChatMessageRow>(MESSAGE_SELECT)
     .eq("conversation_id", conversationId);
 
   if (before) {
@@ -532,7 +505,7 @@ export async function sendChatMessage(input: {
       content: input.content,
       attachment_path: input.attachmentPath,
     })
-    .select<typeof MESSAGE_SELECT, MessageRow>(MESSAGE_SELECT)
+    .select<typeof MESSAGE_SELECT, ChatMessageRow>(MESSAGE_SELECT)
     .single();
 
   if (error || !data) {
@@ -540,7 +513,7 @@ export async function sendChatMessage(input: {
     return { ok: false, error: MESSAGE_SAVE_ERROR };
   }
 
-  const message = mapMessage(data);
+  const message = mapChatMessage(data);
 
   if (message.attachmentPath) {
     const [signedMessage] = await addSignedImageUrls(supabase, [data]);
