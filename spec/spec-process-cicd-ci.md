@@ -1,8 +1,8 @@
 ---
 title: CI/CD Workflow Specification - CI
-version: 1.1
+version: 1.2
 date_created: 2026-11-14
-last_updated: 2026-11-14
+last_updated: 2026-11-30
 owner: Equipe de Engenharia
 tags: [process, cicd, github-actions, automation, quality-gates]
 ---
@@ -22,7 +22,8 @@ graph TD
     C --> D[Gate: Lint]
     D --> E[Gate: Testes]
     E --> F[Gate: Build]
-    F --> G[Fim: status verde]
+    F --> I[Job e2e: Playwright Chromium]
+    I --> G[Fim: status verde]
     C -. falha .-> H[Bloqueia merge + anotação]
     D -. falha .-> H
     E -. falha .-> H
@@ -38,6 +39,7 @@ graph TD
 | Job | Propósito                                | Dependências | Contexto de Execução                              |
 | --- | ---------------------------------------- | ------------ | ------------------------------------------------- |
 | ci  | Executar gates de qualidade em sequência | Nenhuma      | Runner Linux, runtime do projeto na versão fixada |
+| e2e | Executar smoke E2E da landing (Playwright) | `ci`       | Runner Linux, Chromium, apenas env público placeholder |
 
 Sub-gates do job `ci`, em ordem (falha rápida no primeiro erro):
 
@@ -60,6 +62,7 @@ Sub-gates do job `ci`, em ordem (falha rápida no primeiro erro):
 | REQ-005 | Build de produção gera artefato com sucesso                         | Alta       | Build conclui sem erro                     |
 | REQ-006 | Instalação reproduzível via lockfile congelado                      | Alta       | Instalação falha se lockfile desatualizado |
 | REQ-007 | Falha rápida: gates sequenciais, sem executar o seguinte após falha | Média      | Primeiro gate com falha encerra o job      |
+| REQ-008 | Executar E2E da landing em job separado, após `ci`, com Chromium e apenas placeholders públicos | Média | Job `e2e` verde; nenhum secret de servidor referenciado |
 
 ### Security Requirements
 
@@ -148,6 +151,7 @@ Nenhum secret de servidor (ex.: service role, `DATABASE_URL`) é referenciado. S
 | Lint   | 0 erros                        | Nenhuma            |
 | Testes | 100% dos testes passam         | Nenhuma            |
 | Build  | Build de produção bem-sucedido | Nenhuma            |
+| E2E    | Specs Playwright passam (job `e2e`) | Nenhuma       |
 
 ## Monitoring & Observability
 
@@ -190,7 +194,7 @@ Nenhum secret de servidor (ex.: service role, `DATABASE_URL`) é referenciado. S
 ### Controles de Segurança
 
 - **Acesso**: token somente leitura
-- **Segredos**: nenhum; placeholders apenas
+- **Segredos de servidor**: nenhum; apenas variáveis `NEXT_PUBLIC_*` via GitHub Secrets, com fallback para placeholders públicos quando secrets não estão disponíveis
 - **Varredura**: fora do escopo deste workflow (futuro: scan de dependências)
 
 ## Edge Cases & Exceptions
@@ -210,6 +214,7 @@ Nenhum secret de servidor (ex.: service role, `DATABASE_URL`) é referenciado. S
 - **VLD-002**: Build passa com os secrets configurados e também com placeholders (PRs sem secrets)
 - **VLD-003**: Somente variáveis públicas são referenciadas; nenhum secret de servidor aparece no workflow
 - **VLD-004**: Falha em qualquer gate bloqueia os subsequentes
+- **VLD-005**: Job `e2e` depende de `ci`, instala Chromium e roda com placeholders públicos; Vitest não colete `e2e/**`
 
 ### Performance Benchmarks
 
@@ -232,6 +237,7 @@ Nenhum secret de servidor (ex.: service role, `DATABASE_URL`) é referenciado. S
 | ------ | ---------- | ------------------------------------------------------------------------ | ---------- |
 | 1.0    | 2026-11-14 | Especificação inicial do workflow de CI                                  | Engenharia |
 | 1.1    | 2026-11-14 | Variáveis do Supabase passam a vir de GitHub Secrets, com fallback para PRs sem secrets | Engenharia |
+| 1.2    | 2026-11-30 | Job `e2e` separado (Playwright/Chromium) após `ci`, com placeholders públicos | Engenharia |
 
 ## Related Specifications
 

@@ -43,6 +43,28 @@ async function participationErrorFor(
     : CONVERSATION_UNAVAILABLE_ERROR
 }
 
+/**
+ * Autentica e autoriza o acesso à conversa antes de qualquer leitura ou escrita.
+ *
+ * `requireUser` vem primeiro para que uma sessão inválida nunca chegue à RPC de
+ * participação. A checagem de participação continua fail-closed no serviço, que
+ * deriva a identidade de `auth.uid()` no banco; o chamador só recebe o usuário
+ * autenticado quando ambas as verificações passam.
+ */
+async function requireChatParticipant(
+  currentPath: string,
+  conversationId: string,
+) {
+  const user = await requireUser(currentPath)
+  const participationError = await participationErrorFor(conversationId)
+
+  if (participationError) {
+    return { ok: false as const, error: participationError }
+  }
+
+  return { ok: true as const, user }
+}
+
 export async function startConversationAction(
   _previousState: ChatActionState,
   formData: FormData,
@@ -77,17 +99,18 @@ export async function sendChatTextAction(
     return { ok: false, error: validation.error }
   }
 
-  const user = await requireUser(`/messages/${conversationId}`)
+  const participant = await requireChatParticipant(
+    `/messages/${conversationId}`,
+    conversationId,
+  )
 
-  const participationError = await participationErrorFor(conversationId)
-
-  if (participationError) {
-    return { ok: false, error: participationError }
+  if (!participant.ok) {
+    return { ok: false, error: participant.error }
   }
 
   return sendChatMessage({
     conversationId,
-    senderId: user.id,
+    senderId: participant.user.id,
     type: "text",
     content: validation.data,
     attachmentPath: null,
@@ -102,18 +125,19 @@ export async function sendChatImageAction(
     return { ok: false, error: CONVERSATION_UNAVAILABLE_ERROR }
   }
 
-  const user = await requireUser(`/messages/${conversationId}`)
+  const participant = await requireChatParticipant(
+    `/messages/${conversationId}`,
+    conversationId,
+  )
 
-  const participationError = await participationErrorFor(conversationId)
-
-  if (participationError) {
-    return { ok: false, error: participationError }
+  if (!participant.ok) {
+    return { ok: false, error: participant.error }
   }
 
   const validation = validateChatAttachmentPath(
     attachmentPath,
     conversationId,
-    user.id,
+    participant.user.id,
   )
 
   if (!validation.ok) {
@@ -122,7 +146,7 @@ export async function sendChatImageAction(
 
   return sendChatMessage({
     conversationId,
-    senderId: user.id,
+    senderId: participant.user.id,
     type: "image",
     content: null,
     attachmentPath: validation.data,
@@ -142,12 +166,13 @@ export async function loadOlderChatMessagesAction(
     return { ok: false, error: "Não foi possível carregar mensagens anteriores." }
   }
 
-  await requireUser(`/messages/${conversationId}`)
+  const participant = await requireChatParticipant(
+    `/messages/${conversationId}`,
+    conversationId,
+  )
 
-  const participationError = await participationErrorFor(conversationId)
-
-  if (participationError) {
-    return { ok: false, error: participationError }
+  if (!participant.ok) {
+    return { ok: false, error: participant.error }
   }
 
   return getConversationMessages(conversationId, before)
@@ -160,13 +185,14 @@ export async function markChatMessagesReadAction(
     return { ok: false, error: CONVERSATION_UNAVAILABLE_ERROR }
   }
 
-  const user = await requireUser(`/messages/${conversationId}`)
+  const participant = await requireChatParticipant(
+    `/messages/${conversationId}`,
+    conversationId,
+  )
 
-  const participationError = await participationErrorFor(conversationId)
-
-  if (participationError) {
-    return { ok: false, error: participationError }
+  if (!participant.ok) {
+    return { ok: false, error: participant.error }
   }
 
-  return markConversationMessagesRead(conversationId, user.id)
+  return markConversationMessagesRead(conversationId, participant.user.id)
 }

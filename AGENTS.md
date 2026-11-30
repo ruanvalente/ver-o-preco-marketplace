@@ -37,7 +37,7 @@ Se duas fontes conflitarem, use a ordem: intenção explícita do usuário → s
 - **Antes de escrever código Next.js**, leia o guia correspondente em `node_modules/next/dist/docs/`.
 - Quality gates obrigatórios antes de declarar trabalho concluído:
   `bun run typecheck`, `bun run lint`, `bun run test`, `bun run build`.
-- Testes: Vitest + Testing Library. Não adicionar Playwright/Cypress sem aprovação explícita.
+- Testes: Vitest + Testing Library para unit/integration; Playwright E2E aprovado neste lote (smoke da landing e focus trap do menu mobile), em `e2e/`. Cypress continua exigindo aprovação explícita.
 - Não há formatter configurado: siga o estilo existente do arquivo. Não introduza Prettier/Biome sem aprovação.
 
 ---
