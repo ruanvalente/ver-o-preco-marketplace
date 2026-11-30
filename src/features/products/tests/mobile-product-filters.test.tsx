@@ -21,7 +21,7 @@ describe("MobileProductFilters accessibility", () => {
     })
 
     const first = screen.getByRole("button", { name: "Aplicar filtros" })
-    const last = screen.getByRole("button", { name: "Close" })
+    const last = screen.getByRole("button", { name: "Fechar" })
     last.focus()
     fireEvent.keyDown(last, { key: "Tab" })
 
