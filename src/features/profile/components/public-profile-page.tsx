@@ -1,4 +1,5 @@
 import { getProfile } from "../services/profile.service";
+import { formatProfileDate, getInitials } from "../utils/profile-view";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MapPin } from "lucide-react";
@@ -21,16 +22,6 @@ export async function PublicProfilePage({ userId }: PublicProfilePageProps) {
       </div>
     );
   }
-
-  const getInitials = (name: string | null) => {
-    if (!name) return "U";
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2);
-  };
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-2xl">
@@ -56,7 +47,7 @@ export async function PublicProfilePage({ userId }: PublicProfilePageProps) {
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            Membro desde {new Date(profile.createdAt).toLocaleDateString("pt-BR")}
+            Membro desde {formatProfileDate(profile.createdAt)}
           </p>
         </CardContent>
       </Card>

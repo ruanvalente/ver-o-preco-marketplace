@@ -85,6 +85,7 @@ describe("ProfileAvatar", () => {
       "data-src",
       avatarUrl,
     );
+    expect(screen.getByText("A")).toBeInTheDocument();
     expect(harness.input.value).toBe("");
   });
 
