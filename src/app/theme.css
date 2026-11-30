@@ -53,7 +53,7 @@
   --border: #e2e8f0;
   --input: #e2e8f0;
   --ring: #6c1d6e;
-  --overlay: rgb(15 23 42 / 0.4);
+  --overlay: oklab(0 0 0 / 0.5);
 
   /* Status tokens (never rely on color alone) */
   --success: #059669;
@@ -453,7 +453,7 @@
   --text-badge-label--letter-spacing: 0.02em;
 
   /* --- Radius ------------------------------------------------ */
-  /* Inputs/buttons 8px · cards 12px · dialogs 16px · sheets 24px */
+  /* Inputs/buttons 8px · cards 12px · dialogs 10px · sheets square (no radius) */
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.625rem;

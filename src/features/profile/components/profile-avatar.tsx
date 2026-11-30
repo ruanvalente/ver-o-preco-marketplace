@@ -7,6 +7,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { updateAvatarClient } from "../services/profile-storage.service";
+import { getInitials } from "../utils/profile-view";
 
 type ProfileAvatarProps = {
   userId: string;
@@ -24,16 +25,6 @@ export function ProfileAvatar({
   const [isUploading, setIsUploading] = useState(false);
   const [currentAvatarUrl, setCurrentAvatarUrl] = useState(avatarUrl);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const getInitials = (name: string | null) => {
-    if (!name) return "U";
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2);
-  };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
