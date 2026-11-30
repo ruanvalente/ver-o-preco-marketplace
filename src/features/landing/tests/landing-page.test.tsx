@@ -127,4 +127,52 @@ describe("LandingPage", () => {
       expect(document.getElementById(item.href.slice(1))).not.toBeNull();
     }
   });
+
+  it("oferece uma seção #polos com os municípios e sem status ou contagens inventados", () => {
+    render(<LandingPage />);
+
+    const polosSection = screen.getByRole("region", {
+      name: "Comércio de vizinhança, município por município",
+    });
+    expect(polosSection).toHaveAttribute("id", "polos");
+    expect(polosSection).toHaveTextContent("Polos no Pará");
+    expect(
+      within(polosSection).getByRole("heading", {
+        level: 2,
+        name: "Comércio de vizinhança, município por município",
+      }),
+    ).toBeInTheDocument();
+
+    for (const city of [
+      "Belém",
+      "Ananindeua",
+      "Castanhal",
+      "Marituba",
+      "Santarém",
+      "Marabá",
+    ]) {
+      expect(
+        within(polosSection).getByRole("heading", { level: 3, name: city }),
+      ).toBeInTheDocument();
+    }
+    expect(within(polosSection).getAllByRole("listitem")).toHaveLength(6);
+
+    expect(polosSection).not.toHaveTextContent(/Ativo|Em expansão/i);
+    expect(polosSection).not.toHaveTextContent(/anúncios/i);
+    expect(polosSection).not.toHaveTextContent(/\b\d+\b/);
+  });
+
+  it("resolve os links do rodapé para a seção de polos", () => {
+    render(<LandingPage />);
+
+    const footer = screen.getByRole("contentinfo");
+    const polosLinks = within(footer).getAllByRole("link", {
+      name: /^(Belém|Ananindeua|Castanhal|Santarém)$/,
+    });
+    expect(polosLinks).toHaveLength(4);
+    for (const link of polosLinks) {
+      expect(link).toHaveAttribute("href", "#polos");
+    }
+    expect(document.getElementById("polos")).not.toBeNull();
+  });
 });

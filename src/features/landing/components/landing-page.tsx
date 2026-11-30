@@ -4,6 +4,7 @@ import { HowItWorksSection } from "./how-it-works-section";
 import { LandingFooter } from "./landing-footer";
 import { LandingHeader } from "./landing-header";
 import { PainPointsSection } from "./pain-points-section";
+import { PolesSection } from "./poles-section";
 import { SecuritySection } from "./security-section";
 import { TechnologySection } from "./technology-section";
 import { ValuePropositionSection } from "./value-proposition-section";
@@ -20,6 +21,7 @@ export function LandingPage() {
         <TechnologySection />
         <HowItWorksSection />
         <SecuritySection />
+        <PolesSection />
         <FinalCtaSection />
       </main>
 

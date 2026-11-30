@@ -1,8 +1,9 @@
 # Observability and performance
 
-Status: documentation-only review (2026-11-30). No performance code was
-changed, no collector was configured and no environment variable was added.
-Decision D4 applies: no performance change without measured evidence.
+Status: batch #99 reconciliation (2026-11-30). Documentation-only: the Web
+Vitals plumbing was audited and its focused tests were re-run; no performance
+code was changed, no collector was configured and no environment variable was
+added. Decision D4 applies: no performance change without measured evidence.
 
 ## 1. Current state
 
@@ -33,7 +34,13 @@ small, dependency-free reporter:
 - The optional endpoint is documented in `.env.example:19-25`; it is a public
   `NEXT_PUBLIC_*` value inlined at build time, never a secret.
 - Behavior is covered by `src/components/performance/report-web-vital.test.ts`
-  and `src/components/performance/web-vitals.test.tsx`.
+  (dev logging, production beacon with/without endpoint, transport failure,
+  sanitization, ignored metrics) and `src/components/performance/web-vitals.test.tsx`
+  (single stable callback, no rendered DOM). Batch #99 re-ran both files:
+  `bun run test -- src/components/performance/report-web-vital.test.ts src/components/performance/web-vitals.test.tsx`
+  → 2 files / 7 tests passed. No behavior change was needed.
+- The reproducible local capture procedure and its limits are recorded in
+  `docs/architecture/web-vitals-baseline.md`.
 
 The team currently monitors the application through Supabase. No SaaS APM,
 error tracker or paid collector is configured, and this batch adds none.
@@ -59,7 +66,42 @@ scope is recorded in `docs/plans/015-issue-24-performance-audit.md:9`.
 - Any future performance change (including changing `priority` behavior) must
   be justified by measured evidence, not by assumption.
 
-## 3. Future issue specs (do not create now)
+## 3. Issue #99 — delivered vs blocked (batch #99)
+
+Reconciliation of `FEAT: Configure Web Vitals collector and establish
+performance baseline` (#99). No endpoint, collector, dashboard, deploy,
+migration, secret, new env var or dependency was added in this batch.
+
+**Delivered / verified**
+
+- Instrumentation intact: hook registration, stable callback, root layout
+  mount and the TTFB/FCP/LCP/CLS/INP set, as cited in section 1. Focused tests
+  pass (2 files / 7 tests).
+- Sanitization contract unchanged: pathname only, UUIDs replaced by `:id`,
+  no query string, hash, token or credential in the payload. No PII is sent.
+- Contract and limits documented: `.env.example:19-25` already describes the
+  optional public endpoint; `docs/architecture/web-vitals-baseline.md` records
+  the reproducible local capture procedure and what must be recorded. The
+  local console output is indicative only, not a production baseline.
+
+**Blocked — acceptance criteria not met**
+
+- Sanitized TTFB/FCP/LCP/CLS/INP events visible in an approved
+  collector/dashboard: **BLOQUEADO: sem endpoint não-secreto aprovado em
+  `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, o beacon de produção não executa; não há
+  eventos em painel/coletor nem baseline de produção. O critério de
+  visibilidade no dashboard/coletor permanece não atendido e não deve ser
+  marcado como concluído.**
+- Baseline for key routes before optimization: blocked for the same reason.
+  The local procedure can produce indicative samples only; no production
+  baseline exists, and no optimization may be justified by those samples.
+- Collector configuration and dashboard ownership: pending approval of a
+  non-secret endpoint and a responsible owner. `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`
+  is a public contract, not a secret: no credentials belong in its URL or in
+  request headers. No new env var is needed, and no SaaS/APM is configured or
+  adopted here.
+
+## 4. Future issue specs (do not create now)
 
 Specs below are for future approval only. No issue was created or updated in
 this batch. Titles are in English per `docs/ai/workflow.md`; confirm prefixes
@@ -72,7 +114,8 @@ and labels with the repo owner before creating anything.
   existing `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`; sanitized TTFB/FCP/LCP/CLS/INP
   events are visible in a dashboard; a baseline is recorded for key routes
   before any performance optimization is proposed. No new env var and no
-  change to the sanitization contract.
+  change to the sanitization contract. Tracks open issue #99; blocked as
+  described in section 3.
 
 ### AUDIT: Add Lighthouse CI with performance budgets
 
