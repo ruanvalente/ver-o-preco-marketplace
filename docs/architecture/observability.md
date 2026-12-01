@@ -125,21 +125,27 @@ and labels with the repo owner before creating anything.
   and reviewed; failures report the measured regression. Requires explicit
   approval for new CI dependencies/workflows.
 
-### SECURITY: Verify upload metadata and magic bytes server-side
+### SECURITY: Verify upload metadata and magic bytes server-side (#101, futuro)
 
 - Prefix: `SECURITY` (`security`) · Labels: `P2`, `security`.
+- Status: **fora de escopo da lane #102**; continua pendente.
 - Acceptance: listing, avatar and chat uploads are validated on the server
   against declared MIME type, magic bytes, size and dimensions; mismatches are
   rejected with existing pt-BR messages before Storage write. Client-side
   checks remain for UX only. Evidence: `docs/architecture/storage-policy-audit.md`.
 
-### SECURITY: Add versioned MIME, size and path limits to product-images
+### SECURITY: Add versioned MIME, size and path limits to product-images (#102)
 
 - Prefix: `SECURITY` (`security`) · Labels: `P2`, `security`.
-- Acceptance: a reviewed `migrations/0016_*.sql` (or later) sets bucket
-  `file_size_limit` / `allowed_mime_types` and tightens object path shape for
-  `product-images`; existing objects remain readable; rollback is documented.
-  No dashboard-only changes and no edits to older migrations.
+- Status: **implementado na lane #102 (branch `fix/issue-102-product-images-bucket-limits`, migration `0016_product_images_bucket_limits.sql`)**, pendente de review/QA/merge conforme fluxo. Nenhuma migration foi aplicada em ambiente remoto por esta lane.
+- Acceptance (reconciliado): migration versionada idempotente define
+  `file_size_limit = 5242880` e `allowed_mime_types =
+  ['image/jpeg','image/jpg','image/png','image/webp']`, mantém `public = true`,
+  recria policies de Storage para `product-images` com shape restrito em
+  INSERT/UPDATE, mantém SELECT público bucket-wide e DELETE owner-folder para
+  cleanup legado. Objetos válidos existentes permanecem legíveis; rollback por
+  migration forward documentado. Sem edição de migrations antigas e sem
+  dashboard-only/MCP write.
 
 ### DOC: Clean up stale audit documentation
 

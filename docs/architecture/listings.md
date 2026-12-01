@@ -249,11 +249,18 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
 ```
 
 - The bucket is public for reads because the catalog is public.
-- Writes and deletes are restricted to the user's folder by Storage policies.
+- `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
+  `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
+  ['image/jpeg','image/jpg','image/png','image/webp']`.
+- INSERT/UPDATE are restricted to the user's top-level folder and allowed image
+  extensions (`jpg`, `jpeg`, `png`, `webp`); DELETE remains owner-folder scoped
+  so legacy objects can still be cleaned up.
 - New uploads are deleted immediately if removed before being saved to a
   listing.
 - Persisted files are only deleted by the server after image replacement or
   listing deletion succeeds.
+- Server-side magic-byte/content validation remains deferred (future security
+  issue; see observability/storage audit docs).
 
 ## 11. Client State
 
