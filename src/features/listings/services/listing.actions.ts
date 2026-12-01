@@ -3,10 +3,8 @@
 import { revalidatePath, updateTag } from "next/cache"
 import { redirect } from "next/navigation"
 
-import {
-  requireOwnership,
-  requireUser,
-} from "@/features/auth/services/session.service"
+import { requireUser } from "@/features/auth/services/session.service"
+import { requireOwnership } from "./listing-ownership.service"
 import { PRODUCTS_LIST_TAG } from "@/features/products/types/product.types"
 
 import { isListingId, validateListingForm } from "../schemas/listing.schemas"

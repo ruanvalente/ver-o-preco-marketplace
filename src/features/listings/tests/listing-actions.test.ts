@@ -24,6 +24,9 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/features/auth/services/session.service", () => ({
   requireUser: mocks.requireUser,
+}))
+
+vi.mock("../services/listing-ownership.service", () => ({
   requireOwnership: mocks.requireOwnership,
 }))
 
