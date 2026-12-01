@@ -55,6 +55,7 @@ src/features/listings/
 │   ├── listing.service.ts
 │   ├── listing.actions.ts
 │   ├── listing-image.service.ts
+│   ├── listing-ownership.service.ts
 │   └── listing-storage.service.ts
 ├── types/
 │   └── listing.types.ts
@@ -288,13 +289,16 @@ state. The form derives its payload from images whose status is `ready`.
 ## 13. Tests
 
 ```text
-tests/listing-schemas.test.ts        form, price and file validation
-tests/listing-mappers.test.ts        domain mapping
-tests/listing-service.test.ts        ownership, CRUD, publish/pause, cleanup
-tests/listing-image-service.test.ts  server-side image validation
-tests/listing-form.test.tsx          validation, submission, edit mode
-tests/image-uploader.test.tsx        accessible uploader interactions
-tests/listings-page.test.tsx         empty, error and populated states
+tests/listing-schemas.test.ts          form, price and file validation
+tests/listing-mappers.test.ts          domain mapping
+tests/listing-service.test.ts          ownership, CRUD, publish/pause, cleanup
+tests/listing-image-service.test.ts    server-side image validation
+tests/listing-ownership.service.test.ts ownership guard contract (ok/not-owner/unavailable/redirect)
+tests/listing-actions.test.ts          create/update/status actions and ownership wiring
+tests/owner-listing-dashboard.test.ts  owner dashboard filtering, status actions, feedback
+tests/listing-form.test.tsx            validation, submission, edit mode
+tests/image-uploader.test.tsx          accessible uploader interactions
+tests/listings-page.test.tsx           empty, error and populated states
 ```
 
 Run with `bun run test`.
