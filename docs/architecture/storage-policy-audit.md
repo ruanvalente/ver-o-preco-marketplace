@@ -1,16 +1,19 @@
 # Storage policy audit
 
-Scope: documentation-only audit of the three Supabase Storage buckets used by
-the application (`product-images`, `avatars`, `chat-images`). Evidence comes
-from versioned migrations and current application code. Date: 2026-11-30.
+Scope: audit of the three Supabase Storage buckets used by the application
+(`product-images`, `avatars`, `chat-images`). Evidence comes from versioned
+migrations and current application code. Initial audit date: 2026-11-30;
+reconciled for issue #102 on 2026-12-01.
 
-**Verdict: already satisfied. No migration `0016` is part of this batch.**
+**Verdict: `product-images` hardening implementado por migration versionada.**
 Policies were introduced in `0003_products.sql`, `0006_profile_avatars.sql` and
 `0007_chat.sql`; `0010_chat_signed_url_authorization.sql` is a signed-URL
-authorization RPC, **not** a Storage bucket policy change. No SQL was executed,
-no migration was applied and no MCP write was performed. The Supabase MCP check
-done during the security review was read-only and project-scoped, with no
-secrets read or printed.
+authorization RPC, **not** a Storage bucket policy change.
+`0016_product_images_bucket_limits.sql` adiciona limites de bucket e restringe
+shape de path para novos writes em `product-images`, mantendo leitura pública e
+compatibilidade de leitura para objetos válidos existentes. Nenhum SQL foi
+executado neste ambiente, nenhuma migration foi aplicada e nenhum MCP write foi
+usado; a validação é estática/documental.
 
 ## 1. Trust boundary
 
@@ -24,17 +27,19 @@ the security boundary.
 
 ## 2. `product-images` — public bucket
 
-Bucket declaration: `migrations/0003_products.sql:231-233`
-(`public = true`, no bucket-level size/MIME limit). Intended shape:
+Bucket declaration: `migrations/0003_products.sql:231-233` (initial, public, sem
+limites de bucket) e `migrations/0016_product_images_bucket_limits.sql`
+(hardening: `public = true`, `file_size_limit = 5242880`, `allowed_mime_types =
+['image/jpeg','image/jpg','image/png','image/webp']`). Intended shape:
 `<auth.uid()>/<timestamp>-<uuid>.<ext>` from
 `src/features/listings/services/listing-storage.service.ts:73-81`.
 
 | Operation | Migration evidence | Intent | Code evidence |
 | --- | --- | --- | --- |
-| SELECT | `migrations/0003_products.sql:235-238` — "Public product images are readable", `TO anon, authenticated`, `USING (bucket_id = 'product-images')`. | Public read: catalog images are visible without a session. | `src/features/products/services/products.service.ts:53-54`; `src/features/favorites/services/favorites.service.ts:46-47`; `src/features/chat/services/chat.service.ts:162-166,206-210` (public URLs). |
-| INSERT | `migrations/0003_products.sql:240-246` — `TO authenticated`, `WITH CHECK` requires `(storage.foldername(name))[1] = auth.uid()`. | Private write: only the owner's folder. | `src/features/listings/services/listing-storage.service.ts:52-81` uploads under the authenticated user's id; file validation at `src/features/listings/schemas/listing.schemas.ts:99-129`. |
-| UPDATE | `migrations/0003_products.sql:248-258` — owner folder required in both `USING` and `WITH CHECK`. | Private overwrite of an owned object. | No direct overwrite flow in application code; image sets are replaced transactionally in the database (`migrations/0004_listing_images.sql`) and stale objects removed via `src/features/listings/services/listing-storage.service.ts:111-118`. |
-| DELETE | `migrations/0003_products.sql:260-266` — owner folder required in `USING`. | Private delete of an owned object. | `src/features/listings/services/listing-storage.service.ts:111-118` (browser `storage.remove`); RLS still rejects paths outside the caller's folder. |
+| SELECT | `migrations/0003_products.sql:235-238`, recriada idempotentemente em `migrations/0016_product_images_bucket_limits.sql` — "Public product images are readable", `TO anon, authenticated`, `USING (bucket_id = 'product-images')`. | Public read: catalog images remain visible without a session, including valid existing objects. | `src/features/products/services/products.service.ts:53-54`; `src/features/favorites/services/favorites.service.ts:46-47`; `src/features/chat/services/chat.service.ts:162-166,206-210` (public URLs). |
+| INSERT | `migrations/0016_product_images_bucket_limits.sql` — `TO authenticated`, `WITH CHECK` requires owner folder, `array_length(storage.foldername(name), 1) = 1` and allowed image extension. | Private write: only the owner's top-level folder and expected image path shape. | `src/features/listings/services/listing-storage.service.ts:52-81` uploads under the authenticated user's id; file validation at `src/features/listings/schemas/listing.schemas.ts:99-129`. |
+| UPDATE | `migrations/0016_product_images_bucket_limits.sql` — owner folder and path shape required in both `USING` and `WITH CHECK`. | Private overwrite of an owned object that matches the allowed shape. | No direct overwrite flow in application code; image sets are replaced transactionally in the database (`migrations/0004_listing_images.sql`) and stale objects removed via `src/features/listings/services/listing-storage.service.ts:111-118`. |
+| DELETE | `migrations/0016_product_images_bucket_limits.sql` — owner folder required in `USING`; shape not tightened. | Private delete of an owned object, including legacy cleanup before the shape hardening. | `src/features/listings/services/listing-storage.service.ts:111-118` (browser `storage.remove`); RLS still rejects paths outside the caller's folder. |
 
 ## 3. `avatars` — public bucket, constrained paths
 
@@ -78,19 +83,19 @@ participant-scoped query. This is authorization for URL issuance, not a
 replacement for the bucket policies above. `0008` only adjusts a product RLS
 policy and does not change Storage policies.
 
-## 6. Deferred hardening (not in this batch)
+## 6. Deferred hardening / follow-up
 
-- `product-images` declares no bucket `file_size_limit` / `allowed_mime_types`
-  (`migrations/0003_products.sql:231-233`) and its policies only constrain the
-  first path segment (`migrations/0003_products.sql:240-266`). Client-side
-  checks in `src/features/listings/schemas/listing.schemas.ts:99-129` are not a
-  server-side boundary. If promoted, add limits and path-shape constraints via
-  a **new versioned migration** (`migrations/0016_*.sql` or later), reviewed
-  with `supabase-postgres-best-practices`; do not re-apply or edit `0003`.
-- Listing and chat uploads should gain server-side metadata/magic-byte checks
-  instead of trusting `File.type` / extension
+- **Implementado (#102, migration `0016_product_images_bucket_limits.sql`):**
+  `product-images` agora declara `file_size_limit` e `allowed_mime_types` no
+  bucket e restringe shape de path em INSERT/UPDATE para uma pasta do owner e
+  extensão de imagem permitida. SELECT permanece público bucket-wide; DELETE
+  permanece restrito ao owner-folder para permitir cleanup de objetos legados.
+  Rollback deve ser feito por migration forward; não editar migrations antigas.
+- **Ainda pendente (futuro, fora de escopo):** validação server-side de metadata
+  e magic bytes/conteúdo real antes do write no Storage, em vez de confiar em
+  `File.type`/extensão
   (`src/features/listings/services/listing-storage.service.ts:35-43,75-81`;
-  `src/features/chat/services/chat-storage.service.ts:50-67`). Track as a
-  future security issue, not a change in this batch.
-- See `docs/architecture/observability.md` for future issue specs; do not
-  create those issues here.
+  `src/features/chat/services/chat-storage.service.ts:50-67`). Trackear como
+  issue futura de segurança; não faz parte desta lane.
+- See `docs/architecture/observability.md` for the reconciled #102/#101 specs;
+  do not create issues here.

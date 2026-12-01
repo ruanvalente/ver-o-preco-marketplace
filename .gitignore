@@ -46,3 +46,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+
+# playwright mcp local qa artifacts
+.playwright-mcp/
+
+# local QA outputs
+output/
