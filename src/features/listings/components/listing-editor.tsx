@@ -68,7 +68,6 @@ export async function ListingEditor({
   return (
     <ListingForm
       mode={mode}
-      userId={userId}
       categories={categories}
       listing={listing}
     />

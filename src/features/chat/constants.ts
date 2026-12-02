@@ -1,5 +1,7 @@
 export const CHAT_IMAGE_BUCKET = "chat-images"
 export const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+export const CHAT_IMAGE_MAX_DIMENSION = 16_384
+export const CHAT_IMAGE_MAX_PIXELS = 200_000_000
 export const CHAT_IMAGE_MIME_TYPES = [
   "image/jpeg",
   "image/png",
@@ -12,12 +14,3 @@ export const CHAT_MESSAGE_PAGE_SIZE = 30
 export const CHAT_SIGNED_URL_TTL_SECONDS = 60 * 60
 
 export type ChatImageMimeType = (typeof CHAT_IMAGE_MIME_TYPES)[number]
-
-export const CHAT_IMAGE_EXTENSION_BY_MIME: Record<
-  ChatImageMimeType,
-  "jpg" | "png" | "webp"
-> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-}

@@ -22,7 +22,6 @@ function renderCreateForm() {
   render(
     <ListingForm
       mode="create"
-      userId={listingFixture.sellerId}
       categories={categories}
     />,
   )
@@ -170,7 +169,6 @@ describe("ListingForm", () => {
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
         categories={categories}
         listing={listingFixture}
       />,
@@ -215,7 +213,6 @@ describe("ListingForm", () => {
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
         categories={categories}
         listing={listingFixture}
       />,
@@ -251,7 +248,6 @@ describe("ListingForm", () => {
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
         categories={categories}
         listing={listingFixture}
       />,
@@ -284,7 +280,6 @@ describe("ListingForm", () => {
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
         categories={categories}
         listing={activeListing}
       />,

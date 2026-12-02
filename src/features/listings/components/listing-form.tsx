@@ -46,7 +46,6 @@ export type { ListingCategoryOption } from "./listing-form-fields.ui"
 
 type ListingFormProps = {
   mode: "create" | "edit"
-  userId: string
   categories: ListingCategoryOption[]
   listing?: Listing
 }
@@ -104,7 +103,6 @@ function getImageSignature(images: { storagePath: string | null; isPrimary: bool
  */
 export function ListingForm({
   mode,
-  userId,
   categories,
   listing,
 }: ListingFormProps) {
@@ -139,7 +137,7 @@ export function ListingForm({
     setPrimaryImage,
     clearFileError,
     getImagesPayload,
-  } = useListingImages({ userId, initialImages: listing?.images ?? [] })
+  } = useListingImages({ initialImages: listing?.images ?? [] })
 
   const imageSignature = getImageSignature(
     images.filter((image) => image.status === "ready"),

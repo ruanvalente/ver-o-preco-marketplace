@@ -15,7 +15,6 @@ import type { ChatMessage } from "../types/chat.types"
 
 type MessageComposerProps = {
   conversationId: string
-  userId: string
   onMessageSent: (message: ChatMessage) => void
   onTyping: () => void
   onStopTyping: () => void
@@ -23,7 +22,6 @@ type MessageComposerProps = {
 
 export function MessageComposer({
   conversationId,
-  userId,
   onMessageSent,
   onTyping,
   onStopTyping,
@@ -49,7 +47,6 @@ export function MessageComposer({
     sendMessage,
   } = useSendChatMessage({
     conversationId,
-    userId,
     onMessageSent,
     onStopTyping,
     onImageCleared: clearFileInput,

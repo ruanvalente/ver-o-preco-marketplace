@@ -15,6 +15,8 @@ export const LISTING_IMAGE_BUCKET = "product-images"
 export const LISTING_IMAGE_MAX_COUNT = 8
 export const LISTING_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 export const LISTING_IMAGE_MAX_ALT_LENGTH = 200
+export const LISTING_IMAGE_MAX_DIMENSION = 16_384
+export const LISTING_IMAGE_MAX_PIXELS = 200_000_000
 
 export const LISTING_IMAGE_ALLOWED_MIME_TYPES = [
   "image/jpeg",

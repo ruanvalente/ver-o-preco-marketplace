@@ -13,7 +13,6 @@ import type { ChatMessage } from "../types/chat.types"
 
 type UseSendChatMessageOptions = {
   conversationId: string
-  userId: string
   onMessageSent: (message: ChatMessage) => void
   onStopTyping: () => void
   onImageCleared?: () => void
@@ -21,7 +20,6 @@ type UseSendChatMessageOptions = {
 
 export function useSendChatMessage({
   conversationId,
-  userId,
   onMessageSent,
   onStopTyping,
   onImageCleared,
@@ -89,7 +87,7 @@ export function useSendChatMessage({
 
     try {
       if (image) {
-        const upload = await uploadChatImage(conversationId, userId, image)
+        const upload = await uploadChatImage(conversationId, image)
 
         if (!upload.ok) {
           setError(upload.error)
@@ -158,7 +156,6 @@ export function useSendChatMessage({
     onMessageSent,
     onStopTyping,
     text,
-    userId,
   ])
 
   return {

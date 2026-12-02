@@ -5,6 +5,8 @@ export const DISPLAY_NAME_MAX_LENGTH = 80;
 export const LOCATION_MAX_LENGTH = 120;
 
 export const AVATAR_MAX_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
+export const AVATAR_MAX_DIMENSION = 12_288;
+export const AVATAR_MAX_PIXELS = 120_000_000;
 export const AVATAR_ALLOWED_MIME_TYPES = [
   "image/jpeg",
   "image/jpg",

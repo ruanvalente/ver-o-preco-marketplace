@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   deleteChatImage,
   getChatImageUrl,
+  uploadChatImage,
 } from "../services/chat-storage.service";
 
 const mocks = vi.hoisted(() => ({
@@ -30,10 +31,16 @@ const fakeClient = {
 const conversationId = "11111111-1111-4111-8111-111111111111";
 const userId = "22222222-2222-4222-8222-222222222222";
 const storagePath = `${conversationId}/${userId}/33333333-3333-4333-8333-333333333333.jpg`;
+const fetchMock = vi.fn();
+
+function createChatFile() {
+  return new File(["image"], "chat.png", { type: "image/png" });
+}
 
 describe("chat storage authorization", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
     mocks.createClient.mockReturnValue(fakeClient);
     rpcMock.mockResolvedValue({ data: true, error: null });
     createSignedUrlMock.mockResolvedValue({
@@ -41,6 +48,63 @@ describe("chat storage authorization", () => {
       error: null,
     });
     removeMock.mockResolvedValue({ error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe("uploadChatImage", () => {
+    it("posts the conversation and file to the upload route", async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ ok: true, data: { attachmentPath: storagePath } }),
+      });
+      const file = createChatFile();
+
+      const result = await uploadChatImage(conversationId, file);
+
+      expect(result).toEqual({ ok: true, data: storagePath });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      const [url, init] = fetchMock.mock.calls[0];
+      const body = init.body as FormData;
+
+      expect(url).toBe("/api/uploads/chat");
+      expect(init).toMatchObject({ method: "POST" });
+      expect(body.get("conversationId")).toBe(conversationId);
+      expect(body.get("file")).toBe(file);
+      expect(mocks.createClient).not.toHaveBeenCalled();
+    });
+
+    it("returns the server error message", async () => {
+      fetchMock.mockResolvedValue({
+        ok: false,
+        json: async () => ({
+          ok: false,
+          code: "forbidden",
+          error: "Esta conversa não está disponível.",
+        }),
+      });
+
+      await expect(
+        uploadChatImage(conversationId, createChatFile()),
+      ).resolves.toEqual({
+        ok: false,
+        error: "Esta conversa não está disponível.",
+      });
+    });
+
+    it("falls back to a generic message on transport failures", async () => {
+      fetchMock.mockRejectedValue(new Error("network down"));
+
+      await expect(
+        uploadChatImage(conversationId, createChatFile()),
+      ).resolves.toEqual({
+        ok: false,
+        error: "Não foi possível enviar a imagem. Tente novamente.",
+      });
+    });
   });
 
   describe("getChatImageUrl", () => {

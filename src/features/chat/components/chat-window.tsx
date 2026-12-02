@@ -147,7 +147,6 @@ export function ChatWindow({
           ) : null}
           <MessageComposer
             conversationId={conversation.id}
-            userId={currentUserId}
             onMessageSent={addMessage}
             onTyping={realtime.notifyTyping}
             onStopTyping={realtime.stopTyping}

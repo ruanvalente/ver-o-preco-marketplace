@@ -95,14 +95,18 @@ Browser image uploads are separate from the server action:
 ImageUploader
     ↓
 use-listing-images (state, object URLs, retry, order, primary)
-    ↓ uploadListingImage
-listing-storage.service.ts
+    ↓ uploadListingImage (listing-storage.service.ts)
+POST /api/uploads/listings (Route Handler)
+    ↓ getUploadContext + validateUploadImage (MIME, bytes, signature, dimensions)
+listing-upload.service.ts (server: path from auth.uid())
     ↓
 Supabase Storage: product-images/<auth.uid()>/<timestamp>-<id>.<ext>
 ```
 
-The form sends only `storage_path` values, ordering and alt text. The server
-never accepts a file body, a seller id or a status from the client.
+The listing form action sends only `storage_path` values, ordering and alt
+text; it never accepts a file body, a seller id or a status from the client.
+The separate upload route accepts the file body, validates it server-side and
+derives the seller id from the session.
 
 ## 5. Data Model
 

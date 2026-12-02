@@ -73,6 +73,27 @@ describe("auth redirects", () => {
       ).toBeNull();
     });
 
+    it("nunca redireciona rotas de API para o login", () => {
+      expect(
+        getAuthRedirectTarget({
+          isAuthenticated: false,
+          pathname: "/api/uploads/listings",
+        })
+      ).toBeNull();
+      expect(
+        getAuthRedirectTarget({
+          isAuthenticated: false,
+          pathname: "/api",
+        })
+      ).toBeNull();
+      expect(
+        getAuthRedirectTarget({
+          isAuthenticated: true,
+          pathname: "/api/uploads/chat",
+        })
+      ).toBeNull();
+    });
+
     it("tira usuário autenticado das telas de entrada", () => {
       expect(
         getAuthRedirectTarget({
