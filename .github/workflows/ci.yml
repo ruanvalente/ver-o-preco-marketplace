@@ -108,14 +108,18 @@ jobs:
         with:
           version: latest
 
+      - name: Validate E2E infrastructure harness
+        run: bun run test:e2e:infra
+
       - name: Provision ephemeral Supabase
         run: |
+          status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
+          trap 'rm -f -- "$status_file"' EXIT INT TERM
           bash scripts/e2e/supabase.sh setup
-          status_file="$RUNNER_TEMP/supabase-status.env"
           supabase status -o env --workdir .e2e/supabase > "$status_file"
           api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
           anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
-          case "$api_url" in http://127.0.0.1:*|http://localhost:*|http://[::1]:*) ;; *) echo "Supabase API não-local"; exit 1 ;; esac
+          [[ "$api_url" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+$ ]] || { echo "Supabase API não-local"; exit 1; }
           test -n "$anon_key"
           echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"

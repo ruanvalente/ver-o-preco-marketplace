@@ -19,7 +19,11 @@ bash scripts/e2e/supabase.sh stop
 
 O setup copia `migrations/` para um projeto Supabase efêmero e roda `db reset`
 localmente. Ele recusa URLs não-locais e falha após 120s se a API não ficar
-pronta. Nunca aponte esse comando para o projeto remoto.
+pronta. A readiness consulta `/rest/v1/` com a `ANON_KEY` obtida
+silenciosamente de `supabase status -o env`; a chave nunca é impressa. A saída
+do `supabase start` também é capturada e, em falhas, passa por redaction de
+chaves, tokens, Bearer/JWT e linhas tabulares de credenciais. Nunca aponte esse
+comando para o projeto remoto.
 
 ## CI
 
