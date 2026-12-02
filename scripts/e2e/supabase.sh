@@ -145,7 +145,7 @@ EOF
     # The successful start summary can contain local keys too.
     rm -f -- "$START_LOG"
     wait_for_local_supabase
-    (cd "$WORKSPACE" && supabase db reset --local --yes)
+    (cd "$WORKSPACE" && supabase db reset --yes)
     wait_for_local_supabase
     ;;
   stop)

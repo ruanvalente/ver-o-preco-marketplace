@@ -21,6 +21,7 @@ case "${1:-}" in
   status) printf 'export API_URL="%s"\nexport ANON_KEY="sb_publishable_fake-key"\n' "${FAKE_API_URL:-http://127.0.0.1:54321}" ;;
   db)
      if [ "${2:-}" = "reset" ]; then
+       test "${3:-}" = "--yes"
        # A reset restarts the API. Keep readiness assertions for this scenario
        # independent from requests made while starting the stack.
        if [ -n "${FAKE_CURL_LOG:-}" ]; then
