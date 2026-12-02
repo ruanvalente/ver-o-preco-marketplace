@@ -72,12 +72,11 @@ jobs:
     permissions:
       contents: read
 
-    # Smoke E2E roda apenas com placeholders públicos: a landing é pública e
-    # não depende de dados do Supabase.
     env:
-      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.invalid
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder-key
       NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      E2E_REAL: "1"
+      E2E_RUN_ID: ${{ github.run_id }}
+      E2E_WORKER_ID: "0"
 
     steps:
       - name: Checkout
@@ -104,5 +103,42 @@ jobs:
       - name: Install Playwright browser
         run: bunx playwright install --with-deps chromium
 
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Provision ephemeral Supabase
+        run: |
+          bash scripts/e2e/supabase.sh setup
+          status_file="$RUNNER_TEMP/supabase-status.env"
+          supabase status -o env --workdir .e2e/supabase > "$status_file"
+          api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
+          anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
+          case "$api_url" in http://127.0.0.1:*|http://localhost:*|http://[::1]:*) ;; *) echo "Supabase API não-local"; exit 1 ;; esac
+          test -n "$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
+
+      - name: Verify E2E environment
+        run: |
+          test "$NEXT_PUBLIC_SUPABASE_URL" != "https://placeholder.invalid"
+          test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
+
       - name: E2E tests
         run: bun run test:e2e
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Teardown ephemeral Supabase
+        if: always()
+        run: bash scripts/e2e/supabase.sh stop
