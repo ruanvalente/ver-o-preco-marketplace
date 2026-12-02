@@ -98,6 +98,7 @@ Siga os gates em `docs/ai/workflow.md`. Resumo:
 
 - Catálogo e gatilhos em `docs/ai/README.md`. Carregue skills por necessidade explícita, não o catálogo inteiro.
 - Agentes read-only do projeto em `.opencode/agents/`.
+- Para coordenar o fluxo pelo Copilot Chat, use a skill `/orchestrator` em `.github/skills/orchestrator/SKILL.md`.
 - Para revisão de UI, use `impeccable` (build/audit visual) ou `web-design-guidelines` (checagem de guidelines), não ambos por padrão.
 - Para deploy, `deploy-to-vercel` (fluxo interativo) ou `vercel-cli-with-tokens` (CI/token). Nunca exponha tokens de deploy.
 

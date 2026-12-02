@@ -1,9 +1,10 @@
 # Observability and performance
 
-Status: batch #99 reconciliation (2026-11-30). Documentation-only: the Web
-Vitals plumbing was audited and its focused tests were re-run; no performance
-code was changed, no collector was configured and no environment variable was
-added. Decision D4 applies: no performance change without measured evidence.
+Status: issue #99 implementation reconciliation (2026-12-02). The existing Web
+Vitals plumbing is covered by an internal Supabase-backed collector. No paid
+APM or paid service was added. The collector requires
+`SUPABASE_SERVICE_ROLE_KEY` as a server-only deployment secret. Decision D4
+applies: no performance change without measured evidence.
 
 ## 1. Current state
 
@@ -26,19 +27,22 @@ small, dependency-free reporter:
   (`src/components/performance/report-web-vital.ts:45-48`).
 - In production, the reporter sends a best-effort `navigator.sendBeacon` with a
   JSON string (CORS-safelisted `text/plain`) to
-  `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`
-  (`src/components/performance/report-web-vital.ts:50-63`). If the endpoint is
-  not configured, or `sendBeacon` is unavailable, it returns without sending
-  anything (`:52-58`). Transport failures are intentionally swallowed
-  (`:64-66`): observability must not break the app.
-- The optional endpoint is documented in `.env.example:19-25`; it is a public
-  `NEXT_PUBLIC_*` value inlined at build time, never a secret.
+  `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, or the internal collector default when no
+  endpoint override is configured
+  (`src/components/performance/report-web-vital.ts:50-63`). If `sendBeacon` is
+  unavailable, it returns without sending anything (`:52-58`). Transport
+  failures are intentionally swallowed (`:64-66`): observability must not
+  break the app.
+- The optional endpoint is documented in `.env.example:19-26`; it is a public
+  `NEXT_PUBLIC_*` value inlined at build time, never a secret. The internal
+  same-origin collector is the default when no explicit endpoint is set.
 - Behavior is covered by `src/components/performance/report-web-vital.test.ts`
-  (dev logging, production beacon with/without endpoint, transport failure,
-  sanitization, ignored metrics) and `src/components/performance/web-vitals.test.tsx`
-  (single stable callback, no rendered DOM). Batch #99 re-ran both files:
-  `bun run test -- src/components/performance/report-web-vital.test.ts src/components/performance/web-vitals.test.tsx`
-  → 2 files / 7 tests passed. No behavior change was needed.
+  (dev logging, production beacon with/without an endpoint, transport failure,
+  sanitization, ignored metrics), `src/components/performance/web-vitals.test.tsx`
+  (single stable callback, no rendered DOM), and
+  `src/app/api/observability/web-vitals/route.test.ts` (payload validation,
+  origin checks, sanitization and persistence). The focused suite passes 3
+  files / 16 tests.
 - The reproducible local capture procedure and its limits are recorded in
   `docs/architecture/web-vitals-baseline.md`.
 
@@ -52,31 +56,46 @@ scope is recorded in `docs/plans/015-issue-24-performance-audit.md:9`.
 
 ## 2. Gaps and constraints
 
-- No collector endpoint is configured, so production Web Vitals are not
-  persisted anywhere; development console output is not a baseline.
-- No dashboards, budgets, alerts or historical baseline exist for LCP/INP/CLS
-  beyond what Supabase monitoring already provides.
+- The internal collector route and migration are implemented, but
+  `migrations/0017_web_vital_events.sql` has not been applied to any
+  environment as part of this implementation. The route stores events only
+  after the migration exists.
+- Public table inserts are not granted. The collector uses
+  `SUPABASE_SERVICE_ROLE_KEY` on the server only; the secret must be configured
+  in each approved deployment environment before collection can work.
+- The application checks the browser `Origin`, but this is not an
+  abuse-prevention control against a direct client that can forge the header.
+  A Vercel Firewall rate-limit rule is staged in log-only mode and must be
+  published and reviewed before production collection.
+- No historical production baseline exists until the migration is applied,
+  production is deployed, and representative key routes are sampled.
+- No dashboard view or automated baseline budget is provisioned yet; Supabase
+  table/SQL access remains the approved owner-operated view.
 - There is no Lighthouse CI or automated performance budget in the pipeline.
 - Application errors are logged locally via `console.error` in feature
   services; there is no central error collector.
-- Adding a collector, paid service, new environment variable or CI workflow
-  requires explicit approval. Playwright E2E is approved in this batch only for
+- Adding a paid service, new public endpoint variable or CI workflow requires
+  explicit approval. The server-only `SUPABASE_SERVICE_ROLE_KEY` must be
+  configured before enabling persistence. Playwright E2E is approved in this
+  batch only for
   the landing smoke test and mobile-menu focus trap under `e2e/` (owned by the
   other DEV); Cypress and any broader E2E expansion still require approval.
 - Any future performance change (including changing `priority` behavior) must
   be justified by measured evidence, not by assumption.
 
-## 3. Issue #99 — delivered vs blocked (batch #99)
+## 3. Issue #99 — delivered vs pending
 
 Reconciliation of `FEAT: Configure Web Vitals collector and establish
-performance baseline` (#99). No endpoint, collector, dashboard, deploy,
-migration, secret, new env var or dependency was added in this batch.
+performance baseline` (#99). The route, migration and reporter fallback are
+implemented on the feature branch. No SaaS or dependency was added. The
+server-only service-role secret and Vercel Firewall log rule require
+environment-owner setup before production use.
 
 **Delivered / verified**
 
 - Instrumentation intact: hook registration, stable callback, root layout
-  mount and the TTFB/FCP/LCP/CLS/INP set, as cited in section 1. Focused tests
-  pass (2 files / 7 tests).
+  mount and the TTFB/FCP/LCP/CLS/INP set, as cited in section 1. Reporter and
+  hook tests pass (2 files / 7 tests).
 - Sanitization contract unchanged: pathname only, UUIDs replaced by `:id`,
   no query string, hash, token or credential in the payload. No PII is sent.
 - Contract and limits documented: `.env.example:19-25` already describes the
@@ -87,19 +106,21 @@ migration, secret, new env var or dependency was added in this batch.
 **Blocked — acceptance criteria not met**
 
 - Sanitized TTFB/FCP/LCP/CLS/INP events visible in an approved
-  collector/dashboard: **BLOQUEADO: sem endpoint não-secreto aprovado em
-  `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, o beacon de produção não executa; não há
-  eventos em painel/coletor nem baseline de produção. O critério de
-  visibilidade no dashboard/coletor permanece não atendido e não deve ser
-  marcado como concluído.**
+  collector/dashboard: **PENDING: the Route Handler and migration are
+  implemented, but the migration must be applied by the environment owner and
+  the application deployed before events become visible in Supabase.**
 - Baseline for key routes before optimization: blocked for the same reason.
   The local procedure can produce indicative samples only; no production
   baseline exists, and no optimization may be justified by those samples.
-- Collector configuration and dashboard ownership: pending approval of a
-  non-secret endpoint and a responsible owner. `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`
-  is a public contract, not a secret: no credentials belong in its URL or in
-  request headers. No new env var is needed, and no SaaS/APM is configured or
-  adopted here.
+- Collector configuration and dashboard ownership: `@ruanvalente` is the
+  owner. `NEXT_PUBLIC_WEB_VITALS_ENDPOINT` is a public contract, not a secret:
+  no credentials belong in its URL or in request headers. The server-only
+  `SUPABASE_SERVICE_ROLE_KEY` must be configured separately; no SaaS/APM is
+  configured or adopted here.
+- Abuse protection is also pending: a Vercel Firewall rule scoped to
+  `POST /api/observability/web-vitals` is staged in log-only mode. Review
+  production traffic before enforcing a per-IP rate limit and relying on
+  events as a baseline.
 
 ## 4. Future issue specs (do not create now)
 
@@ -110,12 +131,15 @@ and labels with the repo owner before creating anything.
 ### AUDIT: Configure a Web Vitals collector and establish a baseline
 
 - Prefix: `AUDIT` (`audit`) · Labels: `P1`, `performance`.
-- Acceptance: a non-secret collector endpoint is set for production via the
-  existing `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`; sanitized TTFB/FCP/LCP/CLS/INP
-  events are visible in a dashboard; a baseline is recorded for key routes
-  before any performance optimization is proposed. No new env var and no
-  change to the sanitization contract. Tracks open issue #99; blocked as
-  described in section 3.
+- Acceptance: the same-origin collector is available in production; the
+  server-only `SUPABASE_SERVICE_ROLE_KEY` is configured; the Vercel Firewall
+  rule is published and reviewed;
+  `migrations/0017_web_vital_events.sql` is applied; sanitized
+  TTFB/FCP/LCP/CLS/INP events are visible in the owner-operated Supabase
+  dashboard; a baseline is recorded for key routes before any performance
+  optimization is proposed. No new public endpoint variable and no change to
+  the sanitization contract. Tracks open issue #99; pending migration,
+  deployment and Firewall evidence.
 
 ### AUDIT: Add Lighthouse CI with performance budgets
 

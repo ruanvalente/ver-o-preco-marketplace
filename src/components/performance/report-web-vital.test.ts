@@ -73,13 +73,16 @@ describe("reportWebVital", () => {
     expect(consoleInfo).not.toHaveBeenCalled();
   });
 
-  it("stays silent in production without an endpoint", () => {
+  it("uses the internal collector in production without an explicit endpoint", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_WEB_VITALS_ENDPOINT", "");
 
     reportWebVital(metric());
 
-    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(sendBeacon).toHaveBeenCalledWith(
+      "/api/observability/web-vitals",
+      expect.any(String),
+    );
     expect(consoleInfo).not.toHaveBeenCalled();
   });
 

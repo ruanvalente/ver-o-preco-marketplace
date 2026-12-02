@@ -47,7 +47,9 @@ export function reportWebVital(metric: WebVitalMetric): void {
     return;
   }
 
-  const endpoint = process.env.NEXT_PUBLIC_WEB_VITALS_ENDPOINT;
+  const endpoint =
+    process.env.NEXT_PUBLIC_WEB_VITALS_ENDPOINT ||
+    "/api/observability/web-vitals";
 
   if (
     !endpoint ||
@@ -58,10 +60,7 @@ export function reportWebVital(metric: WebVitalMetric): void {
   }
 
   try {
-    // A string uses text/plain;charset=UTF-8, a CORS-safelisted content type,
-    // so cross-origin collectors do not need to answer a preflight request.
     navigator.sendBeacon(endpoint, JSON.stringify(payload));
   } catch {
-    // Intentionally silent: metrics are non-critical.
   }
 }

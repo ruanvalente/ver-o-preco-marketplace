@@ -30,6 +30,7 @@ Carregar sob demanda. Não carregar todas de uma vez.
 | `vercel-cli-with-tokens` | operações Vercel via token em CI — nunca expor o token |
 | `writing-guidelines` | revisar prosa e documentação |
 | `create-github-action-workflow-specification` | especificar workflow de GitHub Actions existente |
+| `orchestrator` | coordenar uma demanda ou issue pelo fluxo UX/UI → PO → Architect → aprovação → DEV → review → QA; invocar com `/orchestrator` no Copilot Chat |
 
 ## Agentes do projeto
 
@@ -47,6 +48,7 @@ Para acionar: pedir ao agente principal, por exemplo, *“use o agente `security
 
 | Comando | Uso |
 | --- | --- |
+| `/orchestrator` | skill Copilot em `.github/skills/orchestrator/SKILL.md`; coordena uma demanda ou issue seguindo os gates de `AGENTS.md` |
 | `/pull-request` | preparar branch e PR a partir de `develop`, com título e descrição em inglês; push e criação do PR exigem confirmação |
 
 ## Fontes de verdade
