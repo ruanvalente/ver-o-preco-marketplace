@@ -77,9 +77,20 @@ workspace_is_allowed() {
   CANONICAL_WORKSPACE="$(
     node -e '
       const fs = require("fs"), path = require("path");
-      const p = path.resolve(process.argv[1]);
-      try { console.log(fs.realpathSync.native(p)); }
-      catch (_) { console.log(path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p))); }
+      let candidate = path.resolve(process.argv[1]);
+      const missing = [];
+      while (true) {
+        try {
+          console.log(path.join(fs.realpathSync.native(candidate), ...missing.reverse()));
+          break;
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          const parent = path.dirname(candidate);
+          if (parent === candidate) throw error;
+          missing.push(path.basename(candidate));
+          candidate = parent;
+        }
+      }
     ' "$WORKSPACE"
   )" || return 1
   [[ "$CANONICAL_WORKSPACE" != "$canonical_root" &&

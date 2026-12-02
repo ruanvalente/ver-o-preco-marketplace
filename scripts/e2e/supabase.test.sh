@@ -61,7 +61,8 @@ assert_no_temp_files() {
 }
 run_setup() {
   local status=0
-  E2E_READINESS_TIMEOUT=5 E2E_WORKSPACE="$TEST_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" setup || status=$?
+  E2E_READINESS_TIMEOUT=5 E2E_WORKSPACE="${E2E_WORKSPACE:-$TEST_WORKSPACE}" \
+    bash "$ROOT/scripts/e2e/supabase.sh" setup || status=$?
   assert_no_temp_files
   return "$status"
 }
@@ -114,6 +115,15 @@ test -f "$TMP/ver-o-preco-sentinel/external/payload"
 test -L "$TMP/ver-o-preco-sentinel/workspace/.e2e-workspace-owned"
 
 # Layout, local endpoint, apikey header and successful 2xx readiness.
+FRESH_PARENT="$TMP/ver-o-preco-fresh"
+FRESH_WORKSPACE="$FRESH_PARENT/workspace"
+test ! -e "$FRESH_PARENT"
+FAKE_HTTP_CODE=204 E2E_WORKSPACE="$FRESH_WORKSPACE" run_setup >"$TMP/fresh-parent" 2>&1 ||
+  { cat "$TMP/fresh-parent" >&2; exit 1; }
+test -s "$FRESH_WORKSPACE/supabase/config.toml"
+E2E_WORKSPACE="$FRESH_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
+test ! -e "$FRESH_WORKSPACE"
+
 FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
 test -f "$TEST_WORKSPACE/supabase/config.toml"
 test -s "$TEST_WORKSPACE/supabase/seed.sql"
