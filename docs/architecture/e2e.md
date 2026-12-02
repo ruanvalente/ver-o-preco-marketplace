@@ -33,6 +33,12 @@ Docker-compatible já disponível no runner. O ambiente é criado com o namespac
 `if: always()`. O app roda via build/start e artifacts do Playwright são
 retidos por sete dias.
 
+Como `realtime.messages` já tem RLS habilitado e a CLI não pode alterar essa
+tabela gerenciada, o CI define `E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1`.
+O harness remove somente o `ALTER TABLE` redundante da cópia descartável de
+`0007_chat.sql`; as migrations versionadas e a execução local permanecem
+inalteradas, assim como as políticas de autorização Realtime.
+
 ## Segurança e isolamento
 
 Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em

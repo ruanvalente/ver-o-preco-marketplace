@@ -113,6 +113,8 @@ jobs:
         run: bun run test:e2e:infra
 
       - name: Provision ephemeral Supabase
+        env:
+          E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE: "1"
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM

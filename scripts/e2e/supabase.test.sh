@@ -14,6 +14,11 @@ case "${1:-}" in
   start)
     test -f supabase/config.toml
     test -n "$(find supabase/migrations -name '*.sql' -print -quit)"
+    if [ "${E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE:-0}" = "1" ]; then
+      ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
+    else
+      grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
+    fi
      test -s supabase/seed.sql
      [ -z "${FAKE_START_SLEEP:-}" ] || sleep "$FAKE_START_SLEEP"
     printf '%s\n' 'Publishable | sb_publishable_fake' 'Secret | sb_secret_fake' 'Authorization: Bearer eyJabc.def.ghi' 'diagnostic: container did not start'
@@ -130,6 +135,19 @@ test -s "$TEST_WORKSPACE/supabase/seed.sql"
 test -n "$(find "$TEST_WORKSPACE/supabase/migrations" -name '*.sql' -print -quit)"
 grep -q 'apikey: sb_publishable_fake-key' "$FAKE_CURL_LOG"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/success"
+grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+  "$TEST_WORKSPACE/supabase/migrations/0007_chat.sql"
+
+# CI removes only the unsupported managed-table ownership statement from its temporary copy.
+CI_WORKSPACE="$TMP/ver-o-preco-ci/workspace"
+FAKE_HTTP_CODE=204 E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1 E2E_WORKSPACE="$CI_WORKSPACE" \
+  run_setup >"$TMP/ci-copy" 2>&1 || { cat "$TMP/ci-copy" >&2; exit 1; }
+! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+  "$CI_WORKSPACE/supabase/migrations/0007_chat.sql"
+grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+  "$ROOT/migrations/0007_chat.sql"
+grep -Fq 'E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE: "1"' "$ROOT/.github/workflows/ci.yml"
+E2E_WORKSPACE="$CI_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
 
 # 3xx, 4xx and 5xx are rejected; retry reaches a later 2xx.
 for code in 302 401 500; do
