@@ -125,14 +125,25 @@ and labels with the repo owner before creating anything.
   and reviewed; failures report the measured regression. Requires explicit
   approval for new CI dependencies/workflows.
 
-### SECURITY: Verify upload metadata and magic bytes server-side (#101, futuro)
+### SECURITY: Verify upload metadata and magic bytes server-side (#101)
 
 - Prefix: `SECURITY` (`security`) · Labels: `P2`, `security`.
-- Status: **fora de escopo da lane #102**; continua pendente.
-- Acceptance: listing, avatar and chat uploads are validated on the server
-  against declared MIME type, magic bytes, size and dimensions; mismatches are
-  rejected with existing pt-BR messages before Storage write. Client-side
-  checks remain for UX only. Evidence: `docs/architecture/storage-policy-audit.md`.
+- Status: **implementado na lane #101 (branch `fix/issue-101-server-side-upload-validation`)**, pendente de review/QA/merge conforme fluxo. Plano: `docs/plans/025-issue-101-server-side-upload-validation.md`; decisão: `docs/adr/0009-server-side-upload-validation.md`.
+- Acceptance (reconciliado): listing, avatar and chat uploads are validated on
+  the server against declared MIME type, magic bytes, effective size and
+  dimensions; mismatches are rejected with existing pt-BR messages before the
+  Storage write, through `POST /api/uploads/{listings,avatar,chat}`. The chat
+  route checks `is_conversation_participant` before the write, and every path
+  comes from the server-side session (`auth.uid()`). Client-side checks remain
+  UX only. No migration, bucket or policy changed; legacy direct Storage
+  uploads remain possible (A9).
+- Observability: rejeições logam
+  `console.warn("[uploads] rejected", { flow, code, byteLength })`; falhas 5xx
+  logam `console.error("[uploads] failed", { flow, code, status, byteLength })`.
+  `byteLength` é o tamanho efetivo (ou declarado, antes da leitura) e é omitido
+  quando desconhecido. Nunca são logados nome de arquivo, path, uid, bytes,
+  headers ou a mensagem crua do Supabase. O `code` interno não vai para a UI.
+  Evidence: `docs/architecture/storage-policy-audit.md` §6.
 
 ### SECURITY: Add versioned MIME, size and path limits to product-images (#102)
 

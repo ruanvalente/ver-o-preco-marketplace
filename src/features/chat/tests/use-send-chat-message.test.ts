@@ -56,7 +56,6 @@ function renderSendMessage(onImageCleared = vi.fn()) {
   const view = renderHook(() =>
     useSendChatMessage({
       conversationId,
-      userId,
       onMessageSent,
       onStopTyping,
       onImageCleared,
@@ -124,7 +123,7 @@ describe("useSendChatMessage", () => {
       expect(await result.current.sendMessage()).toBe(true)
     })
 
-    expect(mocks.uploadChatImage).toHaveBeenCalledWith(conversationId, userId, file)
+    expect(mocks.uploadChatImage).toHaveBeenCalledWith(conversationId, file)
     expect(mocks.sendChatImageAction).toHaveBeenCalledWith(
       conversationId,
       attachmentPath,

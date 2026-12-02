@@ -1,3 +1,4 @@
+import { postUploadFormData } from "@/lib/uploads/client";
 import { createClient as createBrowserClient } from "@/lib/supabase/client";
 
 import { AVATAR_BUCKET_NAME } from "../constants";
@@ -5,12 +6,8 @@ import { isAvatarPathForUser, validateAvatarFile } from "../schemas/profile.sche
 import type { ProfileAvatarUploadResult } from "../types/profile.types";
 import { updateAvatarAction } from "./profile.actions";
 
-const avatarExtensionsByMimeType: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
+const AVATAR_UPLOAD_ERROR = "Não foi possível fazer upload da imagem.";
+const AVATAR_PATH_ERROR = "O Storage retornou um caminho de avatar inválido.";
 
 // Client-side version for uploads from browser
 export async function uploadAvatarClient(file: File, userId: string): Promise<{
@@ -24,45 +21,27 @@ export async function uploadAvatarClient(file: File, userId: string): Promise<{
       return { success: false, error: validationError };
     }
 
-    const supabase = createBrowserClient();
-    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const formData = new FormData();
+    formData.append("file", file);
 
-    if (authError) {
-      console.error("Error verifying avatar upload user:", authError);
-      return { success: false, error: "Sua sessão expirou. Entre novamente." };
+    const result = await postUploadFormData<{ avatarPath: string }>(
+      "/api/uploads/avatar",
+      formData,
+      AVATAR_UPLOAD_ERROR
+    );
+
+    if (!result.ok) {
+      return { success: false, error: result.error };
     }
 
-    if (!authData.user || authData.user.id !== userId) {
-      return { success: false, error: "Entre na sua conta para alterar seu avatar." };
+    if (!isAvatarPathForUser(result.data.avatarPath, userId)) {
+      return { success: false, error: AVATAR_PATH_ERROR };
     }
 
-    const fileExt = avatarExtensionsByMimeType[file.type];
-    if (!fileExt) {
-      return { success: false, error: "Formato de imagem não suportado. Use JPG, PNG ou WebP." };
-    }
-
-    const filePath = `${authData.user.id}/avatar.${fileExt}`;
-
-    const { data, error } = await supabase.storage
-      .from(AVATAR_BUCKET_NAME)
-      .upload(filePath, file, {
-        cacheControl: "3600",
-        upsert: true,
-      });
-
-    if (error) {
-      console.error("Error uploading avatar:", error);
-      return { success: false, error: "Não foi possível fazer upload da imagem." };
-    }
-
-    if (!isAvatarPathForUser(data.path, authData.user.id)) {
-      return { success: false, error: "O Storage retornou um caminho de avatar inválido." };
-    }
-
-    return { success: true, avatarPath: data.path };
+    return { success: true, avatarPath: result.data.avatarPath };
   } catch (error) {
     console.error("Error uploading avatar:", error);
-    return { success: false, error: "Não foi possível fazer upload da imagem." };
+    return { success: false, error: AVATAR_UPLOAD_ERROR };
   }
 }
 

@@ -31,7 +31,6 @@ export type UploadProgress = {
 }
 
 type UseListingImagesOptions = {
-  userId: string
   initialImages?: ListingImage[]
 }
 
@@ -106,7 +105,6 @@ function ensurePrimary(images: ManagedListingImage[]): ManagedListingImage[] {
  * Storage pelo servidor depois que a substituição no banco é confirmada.
  */
 export function useListingImages({
-  userId,
   initialImages = [],
 }: UseListingImagesOptions): UseListingImagesResult {
   const [images, setImages] = useState<ManagedListingImage[]>(() =>
@@ -143,7 +141,7 @@ export function useListingImages({
         return
       }
 
-      const result = await uploadListingImage(entry.file, userId)
+      const result = await uploadListingImage(entry.file)
 
       setImages((current) =>
         current.map((image) => {
@@ -172,7 +170,7 @@ export function useListingImages({
         }),
       )
     },
-    [userId],
+    [],
   )
 
   const addFiles = useCallback(
