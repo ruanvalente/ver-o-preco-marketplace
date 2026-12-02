@@ -1,27 +1,30 @@
 # Web Vitals — indicative local baseline capture
 
-Status: batch #99 reconciliation (2026-11-30). Documentation-only. This file
-provides a repeatable local capture procedure and plumbing verification; it
-does **not** claim a production baseline. See
+Status: issue #99 implementation reconciliation (2026-12-02). This file
+provides a repeatable local and production capture procedure; it does
+**not** claim a production baseline until Supabase migration and deployment
+steps are completed. See
 `docs/architecture/observability.md` for the full instrumentation audit and the
 delivered/blocked split for issue #99.
 
 ## 1. Purpose
 
-Make Web Vitals measurement reproducible without adding a collector: anyone
-can capture an indicative local sample for TTFB/FCP/LCP/CLS/INP on key public
-routes, record the context needed to interpret it, and hand it to the team
-before any optimization is proposed. Decision D4 applies: no performance code
-change without measured evidence, and local indicative samples are not
-evidence for production regressions.
+Make local Web Vitals measurement reproducible independently of the production
+collector: anyone can capture an indicative sample for TTFB/FCP/LCP/CLS/INP on
+key public routes, record the context needed to interpret it, and hand it to
+the team before any optimization is proposed. Decision D4 applies: no
+performance code change without measured evidence, and local indicative
+samples are not evidence for production regressions.
 
 ## 2. Scope and constraints
 
 - In scope: the existing hook/reporting path, local browser console capture,
-  recording template, sanitized example payload, and plumbing verification.
-- Out of scope: configuring a collector or dashboard, setting an endpoint
-  value, deploying, adding secrets, adding env vars, changing CI or
-  dependencies, adding E2E performance tests, and changing performance code.
+  recording template, sanitized example payload, and collector plumbing
+  verification.
+- Out of scope for local capture: configuring external SaaS/dashboard services,
+  setting an external endpoint value, deploying, adding secrets, adding env
+  vars, changing CI or dependencies, adding E2E performance tests, and
+  changing performance code.
 - No paid SaaS/APM is configured or adopted here.
 - `NEXT_PUBLIC_WEB_VITALS_ENDPOINT` is the only existing contract and is a
   **public, non-secret** value inlined at build time. No credentials belong in
@@ -44,9 +47,10 @@ evidence for production regressions.
   and hash, and replaces UUIDs with `:id`.
 - Development logs via `console.info("[web-vitals]", payload)` at `:45-48`.
   Production sends a best-effort `navigator.sendBeacon` JSON string (CORS-safelisted
-  `text/plain`) to `NEXT_PUBLIC_WEB_VITALS_ENDPOINT` at `:50-63`; with no
-  endpoint, no beacon is sent (`:52-58`), and transport failures are swallowed
-  (`:64-66`) so observability never breaks the app.
+  `text/plain`) to `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, or the internal collector
+  default when no override is set, at `:50-63`. If `sendBeacon` is unavailable,
+  no beacon is sent (`:52-58`), and transport failures are swallowed (`:64-66`)
+  so observability never breaks the app.
 
 ## 4. Reproducible local capture procedure
 
@@ -115,20 +119,46 @@ callback. They confirm the instrumentation is intact; they produce no metric
 values. No browser capture was run in this documentation-only lane, so no
 numbers are reported and no production baseline is claimed.
 
-## 7. Blocked: collector/dashboard and production baseline
+## 7. Internal collector and production baseline
 
-**BLOQUEADO: sem endpoint não-secreto aprovado em
-`NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, o beacon de produção não executa; não há
-eventos em painel/coletor nem baseline de produção. O critério de
-visibilidade no dashboard/coletor permanece não atendido e não deve ser
-marcado como concluído.**
+The approved internal collector uses:
 
-To unblock: approve a non-secret endpoint using the existing public contract
-(no credentials in URL or headers), set it before the production build, assign
-a dashboard owner, and confirm sanitized TTFB/FCP/LCP/CLS/INP events from key
-routes are visible there. Record the production baseline before proposing any
-optimization. Until then, both the collector-visibility and baseline acceptance
-criteria of issue #99 remain unchecked.
+- `POST /api/observability/web-vitals`
+- `/api/observability/web-vitals` by default; `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`
+  can optionally override the destination
+- `public.web_vital_events` in the existing Supabase project
+- `@ruanvalente` as the dashboard owner
+
+Apply `migrations/0017_web_vital_events.sql` through the approved repository
+migration workflow for each environment. Do not apply it through MCP or to
+production without the required owner approval. Configure
+`SUPABASE_SERVICE_ROLE_KEY` as a server-only deployment secret; never add a
+`NEXT_PUBLIC_` prefix. Before relying on the events for a production baseline,
+publish and review the staged Vercel Firewall rule for
+`POST /api/observability/web-vitals`.
+The rule uses a 100-request, 60-second per-IP threshold and logs over-limit
+traffic without blocking it. Review production traffic before changing the
+over-limit action to `429`. After deployment, verify events with an
+owner-authenticated Supabase query. The table has RLS enabled and no public
+read grant.
+
+Example aggregate query:
+
+```sql
+select
+  name,
+  rating,
+  count(*) as event_count,
+  round(avg(value)::numeric, 2) as avg_value,
+  round(percentile_cont(0.75) within group (order by value)::numeric, 2) as p75
+from public.web_vital_events
+where created_at >= now() - interval '7 days'
+group by name, rating
+order by name, rating;
+```
+
+Do not store or export user identifiers, raw URLs, query strings, cookies,
+tokens or endpoint credentials.
 
 ## 8. Related documents
 
