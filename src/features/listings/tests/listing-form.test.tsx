@@ -22,7 +22,6 @@ function renderCreateForm() {
   render(
     <ListingForm
       mode="create"
-      userId={listingFixture.sellerId}
       categories={categories}
     />,
   )
@@ -51,7 +50,7 @@ describe("ListingForm", () => {
     vi.clearAllMocks()
   })
 
-  it("renderiza as seções e os campos obrigatórios com labels explícitos", () => {
+  it("renders all sections and required fields with explicit labels", () => {
     renderCreateForm()
 
     expect(
@@ -88,7 +87,7 @@ describe("ListingForm", () => {
     expect(screen.getByText("Tudo salvo até aqui.")).toBeInTheDocument()
   })
 
-  it("valida no cliente e não chama o servidor quando o formulário está vazio", async () => {
+  it("validates on the client without calling the server when the form is empty", async () => {
     renderCreateForm()
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar rascunho" }))
@@ -110,7 +109,7 @@ describe("ListingForm", () => {
     )
   })
 
-  it("envia os campos normalizados para o servidor", async () => {
+  it("sends normalized fields to the server", async () => {
     actionMocks.createListingAction.mockResolvedValue({ status: "idle" })
     renderCreateForm()
 
@@ -133,10 +132,11 @@ describe("ListingForm", () => {
     expect(formData.get("city")).toBe("Belém")
     expect(formData.get("neighborhood")).toBe("Nazaré")
     expect(formData.get("images")).toBe("[]")
+    expect(formData.get("removedImagePaths")).toBeNull()
     expect(formData.get("listingId")).toBeNull()
   })
 
-  it("bloqueia a publicação sem imagens antes de chamar o servidor", async () => {
+  it("blocks publishing without images before calling the server", async () => {
     renderCreateForm()
 
     fillRequiredFields()
@@ -150,7 +150,7 @@ describe("ListingForm", () => {
     expect(actionMocks.createListingAction).not.toHaveBeenCalled()
   })
 
-  it("avisa sobre alterações não salvas", () => {
+  it("warns about unsaved changes", () => {
     renderCreateForm()
 
     expect(screen.getByText("Tudo salvo até aqui.")).toBeInTheDocument()
@@ -164,12 +164,55 @@ describe("ListingForm", () => {
     ).toBeInTheDocument()
   })
 
-  it("preenche o formulário de edição e envia o listingId", async () => {
+  it("marks the form as dirty and sends the reordered image payload", async () => {
     actionMocks.updateListingAction.mockResolvedValue({ status: "idle" })
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
+        categories={categories}
+        listing={listingFixture}
+      />,
+    )
+
+    expect(screen.getByText("Tudo salvo até aqui.")).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mover Parte traseira para cima" }),
+    )
+
+    expect(
+      screen.getByText("Você tem alterações não salvas."),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Tudo salvo até aqui.")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }))
+
+    await waitFor(() =>
+      expect(actionMocks.updateListingAction).toHaveBeenCalledTimes(1),
+    )
+
+    const [, formData] = actionMocks.updateListingAction.mock.calls[0]
+    expect(JSON.parse(formData.get("images") as string)).toEqual([
+      {
+        storagePath: `${listingFixture.sellerId}/photo-2.png`,
+        altText: "Parte traseira",
+        sortOrder: 0,
+        isPrimary: false,
+      },
+      {
+        storagePath: `${listingFixture.sellerId}/photo-1.png`,
+        altText: "Foto principal",
+        sortOrder: 1,
+        isPrimary: true,
+      },
+    ])
+  })
+
+  it("fills the edit form and sends the listingId", async () => {
+    actionMocks.updateListingAction.mockResolvedValue({ status: "idle" })
+    render(
+      <ListingForm
+        mode="edit"
         categories={categories}
         listing={listingFixture}
       />,
@@ -200,13 +243,43 @@ describe("ListingForm", () => {
     expect(formData.get("listingId")).toBe(listingFixture.id)
   })
 
-  it("oculta a publicação de um anúncio já ativo", () => {
+  it("sends the current image payload after removing an image", async () => {
+    actionMocks.updateListingAction.mockResolvedValue({ status: "idle" })
+    render(
+      <ListingForm
+        mode="edit"
+        categories={categories}
+        listing={listingFixture}
+      />,
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remover Parte traseira" }),
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }))
+
+    await waitFor(() =>
+      expect(actionMocks.updateListingAction).toHaveBeenCalledTimes(1),
+    )
+
+    const [, formData] = actionMocks.updateListingAction.mock.calls[0]
+    expect(JSON.parse(formData.get("images") as string)).toEqual([
+      {
+        storagePath: `${listingFixture.sellerId}/photo-1.png`,
+        altText: "Foto principal",
+        sortOrder: 0,
+        isPrimary: true,
+      },
+    ])
+    expect(formData.get("removedImagePaths")).toBeNull()
+  })
+
+  it("hides publishing for an already active listing", () => {
     const activeListing: Listing = { ...listingFixture, status: "active" }
 
     render(
       <ListingForm
         mode="edit"
-        userId={listingFixture.sellerId}
         categories={categories}
         listing={activeListing}
       />,
@@ -218,7 +291,7 @@ describe("ListingForm", () => {
     expect(screen.getByText("Publicado")).toBeInTheDocument()
   })
 
-  it("exibe o erro do servidor e o atalho para o anúncio salvo", async () => {
+  it("displays the server error and the link to the saved listing", async () => {
     actionMocks.createListingAction.mockResolvedValue({
       status: "error",
       message:

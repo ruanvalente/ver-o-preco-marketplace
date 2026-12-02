@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+e2e/.auth/
 
 # next.js
 /.next/
@@ -41,3 +46,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*.local
+
+# playwright mcp local qa artifacts
+.playwright-mcp/
+
+# local QA outputs
+output/

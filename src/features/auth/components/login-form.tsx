@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { ArrowRight, Loader2, Mail } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { FormAlert } from "@/components/ui/form-alert"
 
 import { useFocusFirstError } from "../hooks/use-focus-first-error"
 import { validateLoginForm } from "../schemas/auth.schemas"
@@ -17,7 +18,6 @@ import {
 } from "../types/auth.types"
 import { AuthInput } from "./auth-input"
 import { AuthNotice } from "./auth-notice"
-import { FormAlert } from "./form-alert"
 import { PasswordInput } from "./password-input"
 
 const FIELDS: readonly AuthField[] = ["email", "password"]
@@ -26,8 +26,8 @@ async function submitLogin(
   previousState: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  // Validação imediata no cliente. O Server Action revalida antes de
-  // qualquer chamada ao Supabase.
+  // Immediate client-side validation. The Server Action validates again before
+  // any Supabase call.
   const validation = validateLoginForm(formData)
 
   if (!validation.ok) {

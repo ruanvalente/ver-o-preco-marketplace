@@ -7,21 +7,18 @@ import type {
   SellStep,
   TrustItem,
 } from "../types/marketplace.types";
+import { LOCATION_OPTIONS } from "../utils/catalog-options";
 
 /**
- * Conteúdo estático de apresentação da home do marketplace.
+ * Static presentation content for the marketplace home page.
  *
- * Categorias e anúncios vêm da camada de serviços de produtos. Este arquivo
- * mantém apenas conteúdo editorial e navegação.
+ * Categories and listings come from the products service layer. This file
+ * holds only editorial content and navigation.
  */
 
-export const marketplacePolos: MarketplacePolo[] = [
-  { value: "belem", label: "Belém e Região Metropolitana" },
-  { value: "castanhal", label: "Castanhal e Nordeste do Pará" },
-  { value: "santarem", label: "Santarém e Oeste do Pará" },
-  { value: "maraba", label: "Marabá e Sudeste do Pará" },
-  { value: "salinas", label: "Salinópolis e Costa Atlântica" },
-];
+export const marketplacePolos: MarketplacePolo[] = LOCATION_OPTIONS.map(
+  ({ value, label }) => ({ value, label }),
+);
 
 export const popularSearches: PopularSearch[] = [
   { label: "iPhone 15", query: "iphone 15" },

@@ -31,13 +31,11 @@ export type UploadProgress = {
 }
 
 type UseListingImagesOptions = {
-  userId: string
   initialImages?: ListingImage[]
 }
 
 type UseListingImagesResult = {
   images: ManagedListingImage[]
-  removedImagePaths: string[]
   fileError: string | null
   uploadProgress: UploadProgress | null
   isUploading: boolean
@@ -107,13 +105,11 @@ function ensurePrimary(images: ManagedListingImage[]): ManagedListingImage[] {
  * Storage pelo servidor depois que a substituição no banco é confirmada.
  */
 export function useListingImages({
-  userId,
   initialImages = [],
 }: UseListingImagesOptions): UseListingImagesResult {
   const [images, setImages] = useState<ManagedListingImage[]>(() =>
     ensurePrimary(mapInitialImages(initialImages)),
   )
-  const [removedImagePaths, setRemovedImagePaths] = useState<string[]>([])
   const [fileError, setFileError] = useState<string | null>(null)
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(
     null,
@@ -145,7 +141,7 @@ export function useListingImages({
         return
       }
 
-      const result = await uploadListingImage(entry.file, userId)
+      const result = await uploadListingImage(entry.file)
 
       setImages((current) =>
         current.map((image) => {
@@ -174,7 +170,7 @@ export function useListingImages({
         }),
       )
     },
-    [userId],
+    [],
   )
 
   const addFiles = useCallback(
@@ -301,15 +297,10 @@ export function useListingImages({
       objectUrlsRef.current.delete(id)
     }
 
-    if (entry.persisted && entry.storagePath) {
-      setRemovedImagePaths((current) =>
-        current.includes(entry.storagePath as string)
-          ? current
-          : [...current, entry.storagePath as string],
-      )
-    } else if (entry.storagePath) {
+    if (!entry.persisted && entry.storagePath) {
       // Arquivo já enviado, mas ainda não persistido no banco: pode ser
-      // removido imediatamente sem afetar nenhum anúncio.
+      // removido imediatamente sem afetar nenhum anúncio. Imagens persistidas
+      // são removidas pelo servidor depois da substituição no banco.
       void deleteListingImage(entry.storagePath)
     }
 
@@ -349,7 +340,7 @@ export function useListingImages({
   }, [])
 
   const getImagesPayload = useCallback((): ListingImageInput[] => {
-    const ready = imagesRef.current.filter(
+    const ready = images.filter(
       (image) => image.status === "ready" && image.storagePath,
     )
 
@@ -359,11 +350,10 @@ export function useListingImages({
       sortOrder: index,
       isPrimary: image.isPrimary,
     }))
-  }, [])
+  }, [images])
 
   return {
     images,
-    removedImagePaths,
     fileError,
     uploadProgress,
     isUploading,

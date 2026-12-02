@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 
-import { ProductsCatalog } from "../components/catalog/products-catalog"
+import { ProductsCatalogSection } from "../../../app/(public)/products/page"
 import {
   getProductCategories,
   getProducts,
@@ -73,7 +73,7 @@ describe("ProductsCatalog", () => {
     mockCatalog({ ok: true, data: populatedPage })
 
     render(
-      await ProductsCatalog({
+      await ProductsCatalogSection({
         searchParams: Promise.resolve({
           q: "iphone",
           category: "celulares",
@@ -117,7 +117,7 @@ describe("ProductsCatalog", () => {
     mockCatalog({ ok: true, data: emptyPage })
 
     render(
-      await ProductsCatalog({
+      await ProductsCatalogSection({
         searchParams: Promise.resolve({ q: "produto inexistente" }),
       }),
     )
@@ -133,7 +133,7 @@ describe("ProductsCatalog", () => {
   it("shows the catalog empty state when there are no filters", async () => {
     mockCatalog({ ok: true, data: emptyPage })
 
-    render(await ProductsCatalog({ searchParams: Promise.resolve({}) }))
+    render(await ProductsCatalogSection({ searchParams: Promise.resolve({}) }))
 
     expect(
       screen.getByRole("heading", { name: "Nenhum anúncio por aqui ainda" }),
@@ -150,7 +150,7 @@ describe("ProductsCatalog", () => {
     })
 
     render(
-      await ProductsCatalog({
+      await ProductsCatalogSection({
         searchParams: Promise.resolve({ page: "99" }),
       }),
     )
@@ -167,7 +167,7 @@ describe("ProductsCatalog", () => {
     mockCatalog({ ok: true, data: populatedPage })
 
     const withSearch = render(
-      await ProductsCatalog({
+      await ProductsCatalogSection({
         searchParams: Promise.resolve({ q: "iphone" }),
       }),
     )
@@ -179,7 +179,7 @@ describe("ProductsCatalog", () => {
 
     mockCatalog({ ok: true, data: populatedPage })
 
-    render(await ProductsCatalog({ searchParams: Promise.resolve({}) }))
+    render(await ProductsCatalogSection({ searchParams: Promise.resolve({}) }))
 
     expect(
       screen.queryByRole("link", { name: "Mais relevantes" }),
@@ -195,7 +195,7 @@ describe("ProductsCatalog", () => {
       error: "Não foi possível carregar os anúncios.",
     })
 
-    render(await ProductsCatalog({ searchParams: Promise.resolve({}) }))
+    render(await ProductsCatalogSection({ searchParams: Promise.resolve({}) }))
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Não foi possível carregar os anúncios.",

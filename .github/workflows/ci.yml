@@ -5,6 +5,7 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -64,3 +65,87 @@ jobs:
 
       - name: Build
         run: bun run build
+
+  e2e:
+    name: E2E (Playwright)
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    env:
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      E2E_REAL: "1"
+      E2E_RUN_ID: ${{ github.run_id }}
+      E2E_WORKER_ID: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.6"
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browser
+        run: bunx playwright install --with-deps chromium
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Validate E2E infrastructure harness
+        run: bun run test:e2e:infra
+
+      - name: Provision ephemeral Supabase
+        env:
+          E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE: "1"
+        run: |
+          status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
+          trap 'rm -f -- "$status_file"' EXIT INT TERM
+          bash scripts/e2e/supabase.sh setup
+          supabase status -o env --workdir .e2e/supabase > "$status_file"
+          api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
+          anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
+          [[ "$api_url" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+$ ]] || { echo "Supabase API não-local"; exit 1; }
+          test -n "$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
+
+      - name: Verify E2E environment
+        run: |
+          test "$NEXT_PUBLIC_SUPABASE_URL" != "https://placeholder.invalid"
+          test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
+
+      - name: E2E tests
+        run: bun run test:e2e
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Teardown ephemeral Supabase
+        if: always()
+        run: bash scripts/e2e/supabase.sh stop

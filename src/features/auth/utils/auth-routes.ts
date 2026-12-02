@@ -32,7 +32,7 @@ function matchesPrefix(pathname: string, prefix: string): boolean {
 
 export function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PATH_PREFIXES.some((prefix) =>
-    matchesPrefix(pathname, prefix)
+    matchesPrefix(pathname, prefix),
   );
 }
 
@@ -60,6 +60,10 @@ export function getAuthRedirectTarget({
   pathname,
   search = "",
 }: AuthRedirectInput): string | null {
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return null;
+  }
+
   if (!isAuthenticated && isProtectedPath(pathname)) {
     return buildLoginPath(pathname, search);
   }

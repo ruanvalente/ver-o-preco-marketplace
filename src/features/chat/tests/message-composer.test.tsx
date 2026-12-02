@@ -45,7 +45,6 @@ describe("MessageComposer", () => {
     render(
       <MessageComposer
         conversationId={message.conversationId}
-        userId={message.senderId}
         onMessageSent={onMessageSent}
         onTyping={vi.fn()}
         onStopTyping={vi.fn()}

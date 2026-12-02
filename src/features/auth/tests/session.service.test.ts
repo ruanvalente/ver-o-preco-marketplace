@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   redirect: vi.fn(),
-  isListingOwnedBy: vi.fn(),
 }))
 
 vi.mock("react", async (importOriginal) => {
@@ -26,70 +25,30 @@ vi.mock("next/navigation", () => ({
   redirect: mocks.redirect,
 }))
 
-vi.mock("@/features/listings/services/listing.service", () => ({
-  isListingOwnedBy: mocks.isListingOwnedBy,
-}))
+import { getCurrentUser, requireUser } from "../services/session.service"
 
-import { requireOwnership } from "../services/session.service"
-
-function mockAuthUser(id = "user-1") {
-  mocks.createClient.mockResolvedValue({
-    auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user: { id, email: "user@example.com" } },
-        error: null,
-      }),
-    },
-  })
-}
-
-describe("requireOwnership", () => {
+describe("session.service", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockAuthUser()
   })
 
-  it("retorna o usuário autenticado quando ele é o proprietário", async () => {
-    mocks.isListingOwnedBy.mockResolvedValue({ ok: true, data: true })
-
-    const result = await requireOwnership(
-      "/listings/listing-1/edit",
-      "listing-1",
-    )
-
-    expect(result).toEqual({
-      ok: true,
-      user: { id: "user-1", email: "user@example.com" },
+  it("retorna o usuário autenticado quando a sessão é válida", async () => {
+    mocks.createClient.mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: "user-1", email: "user@example.com" } },
+          error: null,
+        }),
+      },
     })
-    expect(mocks.isListingOwnedBy).toHaveBeenCalledWith(
-      "user-1",
-      "listing-1",
-    )
+
+    await expect(getCurrentUser()).resolves.toEqual({
+      id: "user-1",
+      email: "user@example.com",
+    })
   })
 
-  it("nega acesso quando o anúncio pertence a outro usuário", async () => {
-    mocks.isListingOwnedBy.mockResolvedValue({ ok: true, data: false })
-
-    const result = await requireOwnership(
-      "/listings/listing-1/edit",
-      "listing-1",
-    )
-
-    expect(result).toEqual({ ok: false, reason: "not-owner" })
-  })
-
-  it("reporta indisponibilidade quando a consulta ao banco falha", async () => {
-    mocks.isListingOwnedBy.mockResolvedValue({ ok: false, error: "boom" })
-
-    const result = await requireOwnership(
-      "/listings/listing-1/edit",
-      "listing-1",
-    )
-
-    expect(result).toEqual({ ok: false, reason: "unavailable" })
-  })
-
-  it("redireciona para o login quando não há sessão ativa", async () => {
+  it("requireUser redireciona para login quando não há sessão", async () => {
     mocks.redirect.mockImplementation(() => {
       throw new Error("NEXT_REDIRECT")
     })
@@ -102,10 +61,9 @@ describe("requireOwnership", () => {
       },
     })
 
-    await expect(
-      requireOwnership("/listings/listing-1/edit", "listing-1"),
-    ).rejects.toThrow("NEXT_REDIRECT")
-
-    expect(mocks.isListingOwnedBy).not.toHaveBeenCalled()
+    await expect(requireUser("/dashboard")).rejects.toThrow("NEXT_REDIRECT")
+    expect(mocks.redirect).toHaveBeenCalledWith(
+      "/login?next=%2Fdashboard",
+    )
   })
 })

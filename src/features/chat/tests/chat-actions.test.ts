@@ -130,4 +130,33 @@ describe("chat actions authorization", () => {
       expect(service).not.toHaveBeenCalled();
     },
   );
+
+  it.each(actionCases)(
+    "$name autentica uma vez antes de verificar a participação",
+    async ({ invoke, service }) => {
+      await invoke();
+
+      expect(mocks.requireUser).toHaveBeenCalledTimes(1);
+      expect(mocks.requireUser).toHaveBeenCalledWith(
+        `/messages/${conversationId}`,
+      );
+      expect(mocks.checkConversationParticipation).toHaveBeenCalledTimes(1);
+      expect(mocks.requireUser.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.checkConversationParticipation.mock.invocationCallOrder[0],
+      );
+      expect(service).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(actionCases)(
+    "$name não consulta participação quando a sessão é inválida",
+    async ({ invoke, service }) => {
+      const redirectError = new Error("NEXT_REDIRECT");
+      mocks.requireUser.mockRejectedValueOnce(redirectError);
+
+      await expect(invoke()).rejects.toBe(redirectError);
+      expect(mocks.checkConversationParticipation).not.toHaveBeenCalled();
+      expect(service).not.toHaveBeenCalled();
+    },
+  );
 });

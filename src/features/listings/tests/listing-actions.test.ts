@@ -24,6 +24,9 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/features/auth/services/session.service", () => ({
   requireUser: mocks.requireUser,
+}))
+
+vi.mock("../services/listing-ownership.service", () => ({
   requireOwnership: mocks.requireOwnership,
 }))
 
@@ -186,7 +189,6 @@ function validUpdateFormData() {
   formData.set("city", "Belém")
   formData.set("neighborhood", "Nazaré")
   formData.set("images", "[]")
-  formData.set("removedImagePaths", "[]")
   return formData
 }
 

@@ -1,18 +1,14 @@
 "use client"
 
 import Image from "next/image"
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type RefObject,
-} from "react"
+import type { RefObject } from "react"
 
-import { getChatImageUrl } from "../services/chat-storage.service"
+import { useChatImageUrl } from "../hooks/use-chat-image-url"
 import type { ChatMessage } from "../types/chat.types"
 
 type MessageListProps = {
   messages: ChatMessage[]
+  announcedMessageIds: ReadonlySet<string>
   currentUserId: string
   hasMore: boolean
   isLoadingMore: boolean
@@ -36,76 +32,8 @@ function PrivateChatImage({
   path: string
   initialUrl: string | null
 }) {
-  const [imageUrl, setImageUrl] = useState(initialUrl)
-  const [attemptedUrl, setAttemptedUrl] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(!initialUrl)
-  const [error, setError] = useState<string | null>(null)
-
-  const refreshUrl = useCallback(async () => {
-    try {
-      const result = await getChatImageUrl(path)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      setImageUrl(result.data)
-    } catch (requestError) {
-      console.error("[chat] refresh image URL", requestError)
-      setError("Não foi possível abrir esta imagem.")
-    } finally {
-      setIsLoading(false)
-    }
-  }, [path])
-
-  useEffect(() => {
-    if (initialUrl) {
-      return
-    }
-
-    let active = true
-
-    void getChatImageUrl(path)
-      .then((result) => {
-        if (!active) {
-          return
-        }
-
-        if (result.ok) {
-          setImageUrl(result.data)
-        } else {
-          setError(result.error)
-        }
-      })
-      .catch((requestError: unknown) => {
-        console.error("[chat] load image URL", requestError)
-        if (active) {
-          setError("Não foi possível abrir esta imagem.")
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      active = false
-    }
-  }, [initialUrl, path])
-
-  function handleImageError() {
-    if (imageUrl && attemptedUrl !== imageUrl) {
-      setAttemptedUrl(imageUrl)
-      setIsLoading(true)
-      setError(null)
-      void refreshUrl()
-      return
-    }
-
-    setError("Não foi possível carregar esta imagem.")
-  }
+  const { imageUrl, isLoading, error, handleImageError, retry } =
+    useChatImageUrl({ path, initialUrl })
 
   if (error) {
     return (
@@ -113,12 +41,7 @@ function PrivateChatImage({
         <p className="text-sm">{error}</p>
         <button
           type="button"
-          onClick={() => {
-            setAttemptedUrl(null)
-            setIsLoading(true)
-            setError(null)
-            void refreshUrl()
-          }}
+          onClick={retry}
           className="min-h-11 rounded-md px-2 text-xs font-medium underline underline-offset-4 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           Tentar carregar de novo
@@ -158,6 +81,7 @@ function PrivateChatImage({
 
 export function MessageList({
   messages,
+  announcedMessageIds,
   currentUserId,
   hasMore,
   isLoadingMore,
@@ -183,25 +107,31 @@ export function MessageList({
         </div>
       ) : null}
 
-      {messages.length === 0 ? (
-        <div className="flex h-full min-h-48 items-center justify-center">
-          <p className="max-w-xs text-center text-sm text-muted-foreground">
-            Esta conversa ainda não tem mensagens. Envie uma mensagem para
-            começar.
-          </p>
-        </div>
-      ) : (
-        <ol
-          aria-label="Mensagens da conversa"
-          aria-live="off"
-          className="mx-auto flex w-full max-w-3xl flex-col gap-3"
-        >
-          {messages.map((message) => {
+      <ol
+        role="log"
+        aria-label="Mensagens da conversa"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-busy={isLoadingMore}
+        className="mx-auto flex h-full w-full max-w-3xl flex-col gap-3"
+      >
+        {messages.length === 0 ? (
+          <li className="flex h-full min-h-48 items-center justify-center">
+            <p className="max-w-xs text-center text-sm text-muted-foreground">
+              Esta conversa ainda não tem mensagens. Envie uma mensagem para
+              começar.
+            </p>
+          </li>
+        ) : (
+          messages.map((message) => {
             const isOwnMessage = message.senderId === currentUserId
 
             return (
               <li
                 key={message.id}
+                aria-live={
+                  announcedMessageIds.has(message.id) ? undefined : "off"
+                }
                 className={`flex ${isOwnMessage ? "justify-end" : "justify-start"}`}
               >
                 <article
@@ -250,9 +180,9 @@ export function MessageList({
                 </article>
               </li>
             )
-          })}
-        </ol>
-      )}
+          })
+        )}
+      </ol>
       <div ref={bottomRef} aria-hidden="true" />
     </div>
   )

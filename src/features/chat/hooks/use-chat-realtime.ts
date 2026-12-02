@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { createClient } from "@/lib/supabase/client"
 
+import { loadRecentChatMessages } from "../services/chat-client.service"
 import {
-  CHAT_IMAGE_BUCKET,
-  CHAT_MESSAGE_PAGE_SIZE,
-  CHAT_SIGNED_URL_TTL_SECONDS,
-} from "../constants"
+  mapChatMessage,
+  parseChatMessageRow,
+} from "../services/chat-message.service"
 import { getChatImageUrl } from "../services/chat-storage.service"
 import type { ChatMessage } from "../types/chat.types"
 
@@ -35,146 +35,25 @@ export function getRealtimeRetryDelay(
   return Math.min(exponential + jitter, RECONNECT_MAX_DELAY_MS)
 }
 
-type RealtimeMessageRow = {
-  id: string
-  conversation_id: string
-  sender_id: string
-  message_type: "text" | "image"
-  content: string | null
-  attachment_path: string | null
-  created_at: string
-  read_at: string | null
-}
-
 type UseChatRealtimeOptions = {
   conversationId: string
   userId: string
   onMessage: (message: ChatMessage) => void
-}
-
-function parseMessageRow(
-  value: Record<string, unknown>,
-  conversationId: string,
-): RealtimeMessageRow | null {
-  if (
-    typeof value.id !== "string" ||
-    value.conversation_id !== conversationId ||
-    typeof value.sender_id !== "string" ||
-    (value.message_type !== "text" && value.message_type !== "image") ||
-    typeof value.created_at !== "string" ||
-    (value.content !== null && typeof value.content !== "string") ||
-    (value.attachment_path !== null &&
-      typeof value.attachment_path !== "string") ||
-    (value.read_at !== null && typeof value.read_at !== "string")
-  ) {
-    return null
-  }
-
-  return {
-    id: value.id,
-    conversation_id: conversationId,
-    sender_id: value.sender_id,
-    message_type: value.message_type,
-    content: value.content,
-    attachment_path: value.attachment_path,
-    created_at: value.created_at,
-    read_at: value.read_at,
-  }
-}
-
-function mapMessage(row: RealtimeMessageRow, imageUrl: string | null): ChatMessage {
-  return {
-    id: row.id,
-    conversationId: row.conversation_id,
-    senderId: row.sender_id,
-    type: row.message_type,
-    content: row.content,
-    attachmentPath: row.attachment_path,
-    imageUrl,
-    createdAt: row.created_at,
-    readAt: row.read_at,
-  }
-}
-
-async function loadRecentMessages(
-  supabase: ReturnType<typeof createClient>,
-  conversationId: string,
-  onMessage: (message: ChatMessage) => void,
-  setConnectionError: (message: string | null) => void,
-) {
-  const { data, error } = await supabase
-    .from("messages")
-    .select(
-      "id, conversation_id, sender_id, message_type, content, attachment_path, created_at, read_at",
-    )
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(CHAT_MESSAGE_PAGE_SIZE)
-
-  if (error) {
-    console.error("[chat] sync recent messages", error)
-    setConnectionError("Não foi possível atualizar as mensagens da conversa.")
-    return
-  }
-
-  const rows = (data ?? [])
-    .map((value) =>
-      parseMessageRow(value as Record<string, unknown>, conversationId),
-    )
-    .filter((row): row is RealtimeMessageRow => row !== null)
-    .reverse()
-  const paths = [
-    ...new Set(
-      rows
-        .map((row) => row.attachment_path)
-        .filter((path): path is string => Boolean(path)),
-    ),
-  ]
-  const imageUrls = new Map<string, string>()
-
-  if (paths.length > 0) {
-    const { data: signedImages, error: signedImagesError } =
-      await supabase.storage
-        .from(CHAT_IMAGE_BUCKET)
-        .createSignedUrls(paths, CHAT_SIGNED_URL_TTL_SECONDS)
-
-    if (signedImagesError) {
-      console.error("[chat] sync recent image URLs", signedImagesError)
-      setConnectionError("Não foi possível atualizar algumas imagens da conversa.")
-    } else {
-      for (const signedImage of signedImages ?? []) {
-        if (signedImage.path && signedImage.signedUrl) {
-          imageUrls.set(signedImage.path, signedImage.signedUrl)
-        } else if (signedImage.error) {
-          console.error("[chat] sync recent image URL", signedImage.error)
-        }
-      }
-    }
-  }
-
-  for (const row of rows) {
-    onMessage(
-      mapMessage(
-        row,
-        row.attachment_path
-          ? imageUrls.get(row.attachment_path) ?? null
-          : null,
-      ),
-    )
-  }
+  onHistoryMessage: (message: ChatMessage) => void
 }
 
 export function useChatRealtime({
   conversationId,
   userId,
   onMessage,
+  onHistoryMessage,
 }: UseChatRealtimeOptions) {
   const [isOnline, setIsOnline] = useState(false)
   const [isConnecting, setIsConnecting] = useState(true)
   const [isOtherTyping, setIsOtherTyping] = useState(false)
   const [connectionError, setConnectionError] = useState<string | null>(null)
   const onMessageRef = useRef(onMessage)
+  const onHistoryMessageRef = useRef(onHistoryMessage)
   const channelRef = useRef<ReturnType<
     ReturnType<typeof createClient>["channel"]
   > | null>(null)
@@ -184,6 +63,10 @@ export function useChatRealtime({
   useEffect(() => {
     onMessageRef.current = onMessage
   }, [onMessage])
+
+  useEffect(() => {
+    onHistoryMessageRef.current = onHistoryMessage
+  }, [onHistoryMessage])
 
   useEffect(() => {
     const supabase = createClient()
@@ -227,7 +110,7 @@ export function useChatRealtime({
             filter: `conversation_id=eq.${conversationId}`,
           },
           (payload) => {
-            const row = parseMessageRow(
+            const row = parseChatMessageRow(
               payload.new as Record<string, unknown>,
               conversationId,
             )
@@ -249,7 +132,7 @@ export function useChatRealtime({
                 }
               }
 
-              onMessageRef.current(mapMessage(row, imageUrl))
+              onMessageRef.current(mapChatMessage(row, imageUrl))
             })().catch((error: unknown) => {
               console.error("[chat] handle realtime message", error)
               setConnectionError(
@@ -267,7 +150,7 @@ export function useChatRealtime({
             filter: `conversation_id=eq.${conversationId}`,
           },
           (payload) => {
-            const row = parseMessageRow(
+            const row = parseChatMessageRow(
               payload.new as Record<string, unknown>,
               conversationId,
             )
@@ -277,7 +160,7 @@ export function useChatRealtime({
               return
             }
 
-            onMessageRef.current(mapMessage(row, null))
+            onMessageRef.current(mapChatMessage(row, null))
           },
         )
         .on("broadcast", { event: "typing" }, ({ payload }) => {
@@ -313,10 +196,9 @@ export function useChatRealtime({
             clearRetryTimer()
             setIsConnecting(false)
             setConnectionError(null)
-            void loadRecentMessages(
-              supabase,
+            void loadRecentChatMessages(
               conversationId,
-              onMessageRef.current,
+              onHistoryMessageRef.current,
               setConnectionError,
             ).catch((error: unknown) => {
               console.error("[chat] sync recent messages", error)

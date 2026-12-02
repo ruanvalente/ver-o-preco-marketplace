@@ -187,10 +187,13 @@ product_images
 └── created_at
 ```
 
-Images live in the public `product-images` bucket. Uploads are restricted to
-the seller's own folder (`<auth.uid()>/...`); reads are public because the
-catalog is public. A partial unique index guarantees at most one primary image
-per product.
+Images live in the public `product-images` bucket. `0016_product_images_bucket_limits.sql`
+hardens the bucket with `file_size_limit = 5242880` (5 MB) and
+`allowed_mime_types = ['image/jpeg','image/jpg','image/png','image/webp']`.
+INSERT/UPDATE policies require the seller's own top-level folder
+(`<auth.uid()>/...`) and an allowed image extension; SELECT remains public for
+catalog reads, and DELETE stays owner-folder scoped for legacy cleanup. A
+partial unique index guarantees at most one primary image per product.
 
 Image sets are replaced through `replace_product_images(UUID, JSONB)` from
 `migrations/0004_listing_images.sql`. The function runs as
@@ -207,6 +210,9 @@ psql "$DATABASE_URL" -f migrations/0003_products.sql
 
 # Listings image replacement (after 0003).
 psql "$DATABASE_URL" -f migrations/0004_listing_images.sql
+
+# Product-images bucket hardening: size/MIME limits and path shape (after 0003).
+psql "$DATABASE_URL" -f migrations/0016_product_images_bucket_limits.sql
 
 # Favorites (after 0004).
 psql "$DATABASE_URL" -f migrations/0005_favorites.sql

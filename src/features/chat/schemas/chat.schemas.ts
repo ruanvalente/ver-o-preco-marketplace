@@ -1,5 +1,4 @@
 import {
-  CHAT_IMAGE_EXTENSION_BY_MIME,
   CHAT_IMAGE_MAX_BYTES,
   CHAT_IMAGE_MIME_TYPES,
   CHAT_MESSAGE_MAX_LENGTH,
@@ -19,14 +18,6 @@ export type ChatValidationResult<T> =
 
 export function isChatImageMimeType(value: string): value is ChatImageMimeType {
   return (CHAT_IMAGE_MIME_TYPES as readonly string[]).includes(value);
-}
-
-export function getChatImageExtension(
-  mimeType: string,
-): "jpg" | "png" | "webp" | null {
-  return isChatImageMimeType(mimeType)
-    ? CHAT_IMAGE_EXTENSION_BY_MIME[mimeType]
-    : null;
 }
 
 export function isConversationId(value: string): boolean {

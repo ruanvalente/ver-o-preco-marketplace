@@ -55,6 +55,7 @@ src/features/listings/
 │   ├── listing.service.ts
 │   ├── listing.actions.ts
 │   ├── listing-image.service.ts
+│   ├── listing-ownership.service.ts
 │   └── listing-storage.service.ts
 ├── types/
 │   └── listing.types.ts
@@ -94,14 +95,18 @@ Browser image uploads are separate from the server action:
 ImageUploader
     ↓
 use-listing-images (state, object URLs, retry, order, primary)
-    ↓ uploadListingImage
-listing-storage.service.ts
+    ↓ uploadListingImage (listing-storage.service.ts)
+POST /api/uploads/listings (Route Handler)
+    ↓ getUploadContext + validateUploadImage (MIME, bytes, signature, dimensions)
+listing-upload.service.ts (server: path from auth.uid())
     ↓
 Supabase Storage: product-images/<auth.uid()>/<timestamp>-<id>.<ext>
 ```
 
-The form sends only `storage_path` values, ordering and alt text. The server
-never accepts a file body, a seller id or a status from the client.
+The listing form action sends only `storage_path` values, ordering and alt
+text; it never accepts a file body, a seller id or a status from the client.
+The separate upload route accepts the file body, validates it server-side and
+derives the seller id from the session.
 
 ## 5. Data Model
 
@@ -249,11 +254,18 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
 ```
 
 - The bucket is public for reads because the catalog is public.
-- Writes and deletes are restricted to the user's folder by Storage policies.
+- `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
+  `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
+  ['image/jpeg','image/jpg','image/png','image/webp']`.
+- INSERT/UPDATE are restricted to the user's top-level folder and allowed image
+  extensions (`jpg`, `jpeg`, `png`, `webp`); DELETE remains owner-folder scoped
+  so legacy objects can still be cleaned up.
 - New uploads are deleted immediately if removed before being saved to a
   listing.
 - Persisted files are only deleted by the server after image replacement or
   listing deletion succeeds.
+- Server-side magic-byte/content validation remains deferred (future security
+  issue; see observability/storage audit docs).
 
 ## 11. Client State
 
@@ -264,9 +276,8 @@ state. The form derives its payload from images whose status is `ready`.
 - Submission is blocked while an upload is in progress or failed.
 - Ordering uses buttons (not drag-and-drop) so it works with keyboard and
   screen readers.
-- Persisted images that are removed are recorded in `removedImagePaths`; the
-  server recomputes the actual removed paths from the database before touching
-  Storage.
+- The form sends only the current `images` payload; the server recomputes the
+  removed paths from the persisted state before touching Storage.
 - Object URLs are revoked when an upload finishes or the component unmounts.
 
 ## 12. Feedback and States
@@ -282,13 +293,16 @@ state. The form derives its payload from images whose status is `ready`.
 ## 13. Tests
 
 ```text
-tests/listing-schemas.test.ts        form, price and file validation
-tests/listing-mappers.test.ts        domain mapping
-tests/listing-service.test.ts        ownership, CRUD, publish/pause, cleanup
-tests/listing-image-service.test.ts  server-side image validation
-tests/listing-form.test.tsx          validation, submission, edit mode
-tests/image-uploader.test.tsx        accessible uploader interactions
-tests/listings-page.test.tsx         empty, error and populated states
+tests/listing-schemas.test.ts          form, price and file validation
+tests/listing-mappers.test.ts          domain mapping
+tests/listing-service.test.ts          ownership, CRUD, publish/pause, cleanup
+tests/listing-image-service.test.ts    server-side image validation
+tests/listing-ownership.service.test.ts ownership guard contract (ok/not-owner/unavailable/redirect)
+tests/listing-actions.test.ts          create/update/status actions and ownership wiring
+tests/owner-listing-dashboard.test.ts  owner dashboard filtering, status actions, feedback
+tests/listing-form.test.tsx            validation, submission, edit mode
+tests/image-uploader.test.tsx          accessible uploader interactions
+tests/listings-page.test.tsx           empty, error and populated states
 ```
 
 Run with `bun run test`.

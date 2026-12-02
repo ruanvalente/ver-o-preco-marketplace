@@ -11,7 +11,7 @@ Tailwind CSS v4 is configured through CSS. The design tokens live in `src/app/th
 - Background: soft lavender surface (`#FAF8FF`)
 - Foreground: dark neutral (`#131B2E`)
 - Typography: Geist (loaded in `src/app/layout.tsx`)
-- Radius: inputs/buttons `md` (8px), cards `xl` (12px), dialogs `2xl` (16px)
+- Radius: inputs/buttons `md` (8px), cards `xl` (12px), dialogs `lg` (10px), sheets square (no radius)
 
 Components must consume semantic utilities (e.g. `bg-primary`, `text-muted-foreground`, `bg-surface-container`) instead of hard-coded colors.
 
