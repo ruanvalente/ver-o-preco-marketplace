@@ -133,6 +133,8 @@ jobs:
           test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
 
       - name: E2E tests
+        env:
+          E2E_SUPABASE_EXTERNAL: "1"
         run: bun run test:e2e
 
       - name: Upload Playwright artifacts
