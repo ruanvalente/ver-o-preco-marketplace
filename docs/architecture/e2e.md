@@ -44,13 +44,18 @@ do `supabase start` também é capturada e, em falhas, passa por redaction de
 chaves, tokens, Bearer/JWT e linhas tabulares de credenciais. Nunca aponte esse
 comando para o projeto remoto.
 
-O banco local do Supabase concede *default privileges* mais restritos em
-`public` do que um projeto hospedado. Como as migrations versionadas dependem dos
-defaults do ambiente hospedado, o setup copia
-`scripts/e2e/local-default-privileges.sql` para a cópia descartável como
-`0000_e2e_default_privileges.sql`, antes das migrations que criam tabelas. O
-arquivo versionado em `migrations/` e o projeto remoto não são alterados; RLS
-continua sendo a fronteira de autorização.
+O banco local e o hospedado têm *default privileges* diferentes. A migration
+`0018_public_table_privileges.sql` declara os privilégios da aplicação sem
+depender desses defaults; o setup não injeta mais bootstrap de ACL. RLS
+continua sendo a fronteira de autorização. O gate local e o modo external
+local da CI executam
+`scripts/e2e/privileges.sql` no contêiner PostgreSQL efêmero: confere a
+matriz de grants efetivos e testa o INSERT de telemetria com
+`SET LOCAL ROLE service_role` e `ROLLBACK`, sem chave de serviço no navegador
+ou nos artefatos Playwright. O seed separa
+comprador, vendedor e anúncio pelo `parallelIndex` dos quatro workers.
+O Playwright usa `next build` + `next start` tanto localmente quanto no CI,
+evitando recompilação sob carga no servidor de desenvolvimento.
 
 O seed de usuários espelha o formato criado pela Auth API (`instance_id`, tokens
 de confirmação/recuperação/troca como `''`, `email_change` vazio e metadados
@@ -64,6 +69,9 @@ Docker-compatible já disponível no runner. O ambiente é criado com o namespac
 `e2e_<github.run_id>_<worker_id>`, populado pelo seed local e removido em
 `if: always()`. O app roda via build/start e artifacts do Playwright são
 retidos por sete dias.
+Após o provisionamento, a CI também executa a matriz SQL diretamente no
+contêiner PostgreSQL local, antes do Playwright (que a repete no modo
+`E2E_SUPABASE_EXTERNAL=1`). A transação do INSERT `service_role` é revertida.
 
 Como `realtime.messages` já tem RLS habilitado e a CLI não pode alterar essa
 tabela gerenciada, o CI define `E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1`.
