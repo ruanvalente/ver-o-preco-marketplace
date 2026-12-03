@@ -7,10 +7,32 @@ DECLARE
   buyer uuid := ('00000000-' || substr(md5(namespace || ':buyer'), 1, 4) || '-4000-8000-' || substr(md5(namespace || ':buyer'), 5, 12))::uuid;
   category uuid := ('00000000-' || substr(md5(namespace || ':category'), 1, 4) || '-4000-8000-' || substr(md5(namespace || ':category'), 5, 12))::uuid;
 BEGIN
-  INSERT INTO auth.users (id, aud, role, email, encrypted_password, email_confirmed_at)
+  -- GoTrue scans these text columns into non-nullable Go strings, so seeded
+  -- users must mirror the shape created by the Auth API. Empty strings are
+  -- required for the token columns, and `email_change` has no default.
+  INSERT INTO auth.users (
+    id, aud, role, email, encrypted_password, email_confirmed_at,
+    instance_id, confirmation_token, recovery_token, email_change_token_new,
+    email_change, created_at, updated_at, last_sign_in_at,
+    raw_app_meta_data, raw_user_meta_data
+  )
   VALUES
-    (seller, 'authenticated', 'authenticated', namespace || '.seller@example.test', crypt('e2e-only-password', gen_salt('bf')), now()),
-    (buyer, 'authenticated', 'authenticated', namespace || '.buyer@example.test', crypt('e2e-only-password', gen_salt('bf')), now())
+    (
+      seller, 'authenticated', 'authenticated', namespace || '.seller@example.test',
+      crypt('e2e-only-password', gen_salt('bf')), now(),
+      '00000000-0000-0000-0000-000000000000', '', '', '', '',
+      now(), now(), now(),
+      jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
+      jsonb_build_object('sub', seller::text, 'email', namespace || '.seller@example.test', 'email_verified', true, 'phone_verified', false)
+    ),
+    (
+      buyer, 'authenticated', 'authenticated', namespace || '.buyer@example.test',
+      crypt('e2e-only-password', gen_salt('bf')), now(),
+      '00000000-0000-0000-0000-000000000000', '', '', '', '',
+      now(), now(), now(),
+      jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
+      jsonb_build_object('sub', buyer::text, 'email', namespace || '.buyer@example.test', 'email_verified', true, 'phone_verified', false)
+    )
   ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.profiles (id, display_name, location)
   VALUES (seller, 'E2E Seller ' || namespace, 'Belém'), (buyer, 'E2E Buyer ' || namespace, 'Belém')

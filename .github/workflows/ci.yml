@@ -132,7 +132,15 @@ jobs:
           test "$NEXT_PUBLIC_SUPABASE_URL" != "https://placeholder.invalid"
           test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
 
+      - name: Verify ephemeral database privileges
+        run: |
+          docker exec -i supabase_db_ver-o-preco-e2e \
+            psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < scripts/e2e/privileges.sql > /dev/null
+
       - name: E2E tests
+        env:
+          E2E_SUPABASE_EXTERNAL: "1"
         run: bun run test:e2e
 
       - name: Upload Playwright artifacts

@@ -117,6 +117,13 @@ const fetchFavoriteProductIds = cache(
 
     try {
       const supabase = await createClient()
+      // Public catalog pages also render for visitors. The favorites table
+      // intentionally has no anon privileges, so avoid querying it without a
+      // verified session; RLS remains the authority for authenticated reads.
+      const { data: { user }, error: authError } = await supabase.auth.getUser()
+      if (authError || !user) {
+        return { ok: true, data: [] }
+      }
       const { data, error } = await supabase
         .from("favorites")
         .select("product_id")

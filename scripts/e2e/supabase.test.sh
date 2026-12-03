@@ -37,9 +37,18 @@ case "${1:-}" in
       fi
     fi
     exit 0 ;;
-  stop) exit 0 ;;
+  stop)
+    printf '%s\n' "$*" >>"${FAKE_SUPABASE_LOG:?}"
+    exit 0 ;;
   *) exit 2 ;;
 esac
+EOF
+cat >"$BIN/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+test "${1:-}" = "info"
+printf 'DOCKER_HOST=%s\n' "${DOCKER_HOST:-}" >>"${FAKE_DOCKER_LOG:?}"
+exit "${FAKE_DOCKER_INFO_STATUS:-0}"
 EOF
 cat >"$BIN/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -57,7 +66,8 @@ fi
  printf '%s' "$code"
 EOF
 chmod +x "$BIN/"*
-export PATH="$BIN:$PATH" FAKE_CURL_LOG="$TMP/curl.log" E2E_RUN_ID=harness E2E_WORKER_ID=0
+export PATH="$BIN:$PATH" FAKE_CURL_LOG="$TMP/curl.log" FAKE_DOCKER_LOG="$TMP/docker.log" \
+  FAKE_SUPABASE_LOG="$TMP/supabase.log" E2E_RUN_ID=harness E2E_WORKER_ID=0
 mkdir -p "$TMP/preexisting"
 printf 'preserve-me\n' >"$TMP/preexisting/marker"
 
@@ -97,7 +107,11 @@ touch "$OWNED_WORKSPACE/.e2e-workspace-owned"
 FAKE_HTTP_CODE=204 E2E_READINESS_TIMEOUT=5 E2E_WORKSPACE="$OWNED_WORKSPACE" \
   bash "$ROOT/scripts/e2e/supabase.sh" setup >/dev/null 2>&1
 test ! -e "$OWNED_WORKSPACE/old"
+# Teardown removes containers/volumes by project id instead of leaving exited
+# containers that Kiri cannot restart.
+: >"$FAKE_SUPABASE_LOG"
 E2E_WORKSPACE="$OWNED_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
+grep -Fqx 'stop --project-id ver-o-preco-e2e --no-backup --yes' "$FAKE_SUPABASE_LOG"
 E2E_WORKSPACE="$OWNED_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
 test ! -e "$OWNED_WORKSPACE"
 
@@ -131,8 +145,12 @@ test ! -e "$FRESH_WORKSPACE"
 
 FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
 test -f "$TEST_WORKSPACE/supabase/config.toml"
+grep -Fqx 'project_id = "ver-o-preco-e2e"' "$TEST_WORKSPACE/supabase/config.toml"
+grep -Fq 'stop --project-id ver-o-preco-e2e --no-backup --yes' "$FAKE_SUPABASE_LOG"
 test -s "$TEST_WORKSPACE/supabase/seed.sql"
 test -n "$(find "$TEST_WORKSPACE/supabase/migrations" -name '*.sql' -print -quit)"
+test -s "$TEST_WORKSPACE/supabase/migrations/0018_public_table_privileges.sql"
+test ! -e "$TEST_WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
 grep -q 'apikey: sb_publishable_fake-key' "$FAKE_CURL_LOG"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/success"
 grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
@@ -188,6 +206,83 @@ for host in https://example.supabase.co http://localhost.invalid:54321 http://12
   if FAKE_API_URL="$host" run_setup >/dev/null 2>&1; then exit 1; fi
   test ! -s "$FAKE_CURL_LOG"
 done
+
+# An explicit local DOCKER_HOST is respected and forwarded to the Supabase CLI.
+RUNTIME_WORKSPACE="$TMP/ver-o-preco-runtime/workspace"
+: >"$FAKE_DOCKER_LOG"
+DOCKER_HOST="unix://$TMP/fake-docker.sock" FAKE_HTTP_CODE=204 E2E_WORKSPACE="$RUNTIME_WORKSPACE" \
+  run_setup >"$TMP/runtime" 2>&1 || { cat "$TMP/runtime" >&2; exit 1; }
+grep -Fxq "DOCKER_HOST=unix://$TMP/fake-docker.sock" "$FAKE_DOCKER_LOG"
+DOCKER_HOST="unix://$TMP/fake-docker.sock" E2E_WORKSPACE="$RUNTIME_WORKSPACE" \
+  bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
+unset DOCKER_HOST
+
+# A remote DOCKER_HOST is never used for local E2E provisioning.
+REMOTE_WORKSPACE="$TMP/ver-o-preco-remote/workspace"
+if DOCKER_HOST="tcp://example.test:2375" E2E_WORKSPACE="$REMOTE_WORKSPACE" \
+  run_setup >"$TMP/remote" 2>&1; then exit 1; fi
+grep -q 'DOCKER_HOST não-local recusado' "$TMP/remote"
+test ! -e "$REMOTE_WORKSPACE"
+unset DOCKER_HOST
+
+# Without DOCKER_HOST, Kiri's documented default socket is detected. Test the
+# resolver directly so the fixture does not depend on the host's HOME.
+KIRI_HOME="$TMP/kiri-home"
+mkdir -p "$KIRI_HOME/.kiri/run"
+kiri_socket="$KIRI_HOME/.kiri/run/docker.sock"
+# macOS caps Unix socket paths at ~104 bytes; bind with a short relative name
+# so the absolute temp path still fits after the kernel resolves it.
+(
+  cd "$KIRI_HOME/.kiri/run"
+  exec node -e 'require("net").createServer().listen("docker.sock")'
+) &
+kiri_socket_pid=$!
+attempt=0
+while [ ! -S "$kiri_socket" ] && [ "$attempt" -lt 50 ]; do
+  sleep 0.1
+  attempt=$((attempt + 1))
+done
+test -S "$kiri_socket"
+: >"$FAKE_DOCKER_LOG"
+(
+  export HOME="$KIRI_HOME"
+  unset DOCKER_HOST
+  # shellcheck source=scripts/e2e/docker-runtime.sh
+  . "$ROOT/scripts/e2e/docker-runtime.sh"
+  e2e_ensure_docker_runtime
+)
+grep -Fxq "DOCKER_HOST=unix://$kiri_socket" "$FAKE_DOCKER_LOG"
+kill "$kiri_socket_pid" 2>/dev/null || true
+wait "$kiri_socket_pid" 2>/dev/null || true
+
+# No reachable runtime fails early with instructions instead of a raw error.
+NO_RUNTIME_HOME="$TMP/no-runtime-home"
+mkdir -p "$NO_RUNTIME_HOME"
+if (
+  export HOME="$NO_RUNTIME_HOME"
+  unset DOCKER_HOST
+  # shellcheck source=scripts/e2e/docker-runtime.sh
+  . "$ROOT/scripts/e2e/docker-runtime.sh"
+  FAKE_DOCKER_INFO_STATUS=1 e2e_ensure_docker_runtime
+) >"$TMP/no-runtime" 2>&1; then
+  exit 1
+fi
+grep -q 'Nenhum runtime Docker-compatible acessível' "$TMP/no-runtime"
+grep -q 'Kiri' "$TMP/no-runtime"
+unset FAKE_DOCKER_INFO_STATUS
+
+# Remote DOCKER_HOST blocks remote contact during teardown, but owned local
+# workspaces are still removed.
+STOP_WORKSPACE="$TMP/ver-o-preco-stop/workspace"
+mkdir -p "$STOP_WORKSPACE"
+touch "$STOP_WORKSPACE/.e2e-workspace-owned"
+printf 'payload\n' >"$STOP_WORKSPACE/payload"
+DOCKER_HOST="tcp://example.test:2375" E2E_WORKSPACE="$STOP_WORKSPACE" \
+  bash "$ROOT/scripts/e2e/supabase.sh" stop >"$TMP/stop-remote" 2>&1
+grep -q 'DOCKER_HOST não-local recusado' "$TMP/stop-remote"
+test ! -e "$STOP_WORKSPACE"
+unset DOCKER_HOST
+
 test "$(cat "$TMP/preexisting/marker")" = "preserve-me"
 test ! -e "$TEST_WORKSPACE/.status.env"
 

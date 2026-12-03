@@ -7,6 +7,25 @@ com a CLI oficial do Supabase instalada separadamente. Não presumimos que Kiri
 esteja instalado e não o substituímos silenciosamente por Docker Desktop,
 Colima ou OrbStack.
 
+O harness resolve o runtime assim (`scripts/e2e/docker-runtime.sh`):
+
+1. Se `DOCKER_HOST` já estiver definido, ele é respeitado — mas apenas se for
+   local (`unix://`, named pipe do Windows ou `tcp://` para loopback).
+   `DOCKER_HOST` remoto é recusado; este harness é local/CI e nunca provisiona
+   containers fora da máquina.
+2. Sem `DOCKER_HOST`, o socket padrão documentado do Kiri
+   (`$HOME/.kiri/run/docker.sock`) é usado quando existe. A CLI do Supabase não
+   lê os contextos do Docker, por isso sem essa detecção ela cairia no socket do
+   Docker Desktop.
+3. Sem socket Kiri, o comportamento padrão do runtime local é mantido.
+4. Se nenhum runtime responder, o setup falha cedo com instruções (iniciar o
+   Kiri ou definir `DOCKER_HOST` local) em vez de um erro cru do daemon.
+
+O setup remove containers/volumes remanescentes do projeto efêmero
+(`ver-o-preco-e2e`) antes de iniciar, e o teardown também os remove. Isso torna
+execuções consecutivas recuperáveis: alguns runtimes Docker-compatible, como o
+Kiri, não reiniciam containers do Supabase que ficaram em estado `exited`.
+
 Com Kiri em execução:
 
 ```sh
@@ -25,6 +44,24 @@ do `supabase start` também é capturada e, em falhas, passa por redaction de
 chaves, tokens, Bearer/JWT e linhas tabulares de credenciais. Nunca aponte esse
 comando para o projeto remoto.
 
+O banco local e o hospedado têm *default privileges* diferentes. A migration
+`0018_public_table_privileges.sql` declara os privilégios da aplicação sem
+depender desses defaults; o setup não injeta mais bootstrap de ACL. RLS
+continua sendo a fronteira de autorização. O gate local e o modo external
+local da CI executam
+`scripts/e2e/privileges.sql` no contêiner PostgreSQL efêmero: confere a
+matriz de grants efetivos e testa o INSERT de telemetria com
+`SET LOCAL ROLE service_role` e `ROLLBACK`, sem chave de serviço no navegador
+ou nos artefatos Playwright. O seed separa
+comprador, vendedor e anúncio pelo `parallelIndex` dos quatro workers.
+O Playwright usa `next build` + `next start` tanto localmente quanto no CI,
+evitando recompilação sob carga no servidor de desenvolvimento.
+
+O seed de usuários espelha o formato criado pela Auth API (`instance_id`, tokens
+de confirmação/recuperação/troca como `''`, `email_change` vazio e metadados
+`raw_app_meta_data`/`raw_user_meta_data`). Inserir apenas as colunas básicas faz
+o GoTrue falhar ao autenticar por password com erro de schema.
+
 ## CI
 
 O job `e2e` usa `ubuntu-latest`, `supabase/setup-cli` e o runtime
@@ -32,6 +69,9 @@ Docker-compatible já disponível no runner. O ambiente é criado com o namespac
 `e2e_<github.run_id>_<worker_id>`, populado pelo seed local e removido em
 `if: always()`. O app roda via build/start e artifacts do Playwright são
 retidos por sete dias.
+Após o provisionamento, a CI também executa a matriz SQL diretamente no
+contêiner PostgreSQL local, antes do Playwright (que a repete no modo
+`E2E_SUPABASE_EXTERNAL=1`). A transação do INSERT `service_role` é revertida.
 
 Como `realtime.messages` já tem RLS habilitado e a CLI não pode alterar essa
 tabela gerenciada, o CI define `E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1`.

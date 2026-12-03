@@ -522,6 +522,32 @@ Use migrations for:
 Never depend on undocumented manual dashboard changes for
 application-critical schema.
 
+### Public Data API privileges
+
+`migrations/0018_public_table_privileges.sql` resets implicit API-role grants
+on the nine application tables and the `security_invoker` category-count view,
+then declares only the operations used by the app:
+
+| Object | anon | authenticated | service_role |
+| --- | --- | --- | --- |
+| profiles | SELECT | SELECT, INSERT, UPDATE | none |
+| categories | SELECT | SELECT | none |
+| products, product_images | SELECT | SELECT, INSERT, UPDATE, DELETE | none |
+| favorites | none | SELECT, INSERT, DELETE | none |
+| conversations | none | SELECT, INSERT | none |
+| messages | none | SELECT, INSERT, UPDATE (`read_at` only) | none |
+| product_search_synonyms, category_listing_counts | SELECT | SELECT | none |
+| web_vital_events | none | none | INSERT |
+
+Favorites' `ignoreDuplicates` upsert uses `ON CONFLICT DO NOTHING`, not UPDATE.
+Web vitals use a server-only service-role client. No application sequence is
+created (UUID keys), so no sequence grant is required. Function grants remain
+in their existing migrations; the migration does not change their signatures
+or RLS policies. Future tables and sequences must declare grants in their own
+migrations. Default ACLs are intentionally left alone: they are owner-specific
+and may differ between hosted and local installations. A new object must not
+depend on inherited default privileges.
+
 ## 19. Indexing
 
 Add indexes based on real query patterns.

@@ -3,23 +3,24 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const e2eNamespace = [
+export const e2eNamespace = (parallelIndex: number) => [
   "e2e",
   process.env.E2E_RUN_ID ?? "local",
   process.env.E2E_WORKER_ID ?? "0",
+  parallelIndex,
 ].join("_");
 
-export function namespacedEntity(entity: string): string {
-  return `${e2eNamespace}_${entity}`;
+export function namespacedEntity(entity: string, parallelIndex: number): string {
+  return `${e2eNamespace(parallelIndex)}_${entity}`;
 }
 
-export function syntheticUpload(): {
+export function syntheticUpload(parallelIndex: number): {
   name: string;
   mimeType: string;
   buffer: Buffer;
 } {
   return {
-    name: `${namespacedEntity("upload")}.png`,
+    name: `${namespacedEntity("upload", parallelIndex)}.png`,
     mimeType: "image/png",
     // Minimal 1x1 PNG; it contains no user data or secret.
     buffer: Buffer.from(
@@ -57,11 +58,11 @@ export const e2e = base.extend<{
     await useFixture(context);
     await context.close();
   },
-  buyerStorageStatePath: async ({ browser }, useFixture) => {
-    await createAuthenticatedState(browser, "buyer", useFixture);
+  buyerStorageStatePath: async ({ browser }, useFixture, testInfo) => {
+    await createAuthenticatedState(browser, "buyer", testInfo.parallelIndex, useFixture);
   },
-  sellerStorageStatePath: async ({ browser }, useFixture) => {
-    await createAuthenticatedState(browser, "seller", useFixture);
+  sellerStorageStatePath: async ({ browser }, useFixture, testInfo) => {
+    await createAuthenticatedState(browser, "seller", testInfo.parallelIndex, useFixture);
   },
 });
 
@@ -70,12 +71,13 @@ type Role = "buyer" | "seller";
 async function createAuthenticatedState(
   browser: Browser,
   role: Role,
+  parallelIndex: number,
   useFixture: (path: string) => Promise<void>,
 ): Promise<void> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const run = process.env.E2E_RUN_ID ?? "local";
-  const worker = process.env.E2E_WORKER_ID ?? "0";
+  const worker = `${process.env.E2E_WORKER_ID ?? "0"}_${parallelIndex}`;
   if (!url || !key || !url.match(/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):/)) {
     throw new Error("Authenticated E2E fixtures require a local Supabase URL and publishable key.");
   }
