@@ -252,12 +252,12 @@ Página inicial com hero, copy de marketing, seções, footer.
 Páginas legais (privacy, terms, cookies, about).
 
 ## Contexto atual
-`features/legal/components/legal-placeholder-page.tsx`.
+`features/legal/components/legal-page.tsx`.
 
 ## Problemas encontrados
 
 ### [P3] Conteúdo legal pode ser placeholder; falta copy real.
-**Arquivo:** `src/features/legal/components/legal-placeholder-page.tsx`.
+**Arquivo:** `src/features/legal/components/legal-page.tsx`.
 **Impacto:** Conformidade.
 **Solução:** Substituir por conteúdo final.
 

@@ -4,7 +4,7 @@
 Página de marketing inicial e páginas legais (privacy, terms, cookies, about).
 
 ## Contexto atual
-Módulos `features/landing/` (hero, sections, footer, header mobile) e `features/legal/` (legal-placeholder-page).
+Módulos `features/landing/` (hero, sections, footer, header mobile) e `features/legal/` (legal-page).
 
 ## Problemas encontrados
 
@@ -15,7 +15,7 @@ Módulos `features/landing/` (hero, sections, footer, header mobile) e `features
 **Solução:** Revisar copy com produto.
 
 ### [P3] Conteúdo legal é placeholder
-**Arquivo:** `src/features/legal/components/legal-placeholder-page.tsx`
+**Arquivo:** `src/features/legal/components/legal-page.tsx`
 **Problema:** Texto legal não final.
 **Impacto:** Conformidade.
 **Solução:** Substituir por conteúdo final.
@@ -32,7 +32,7 @@ Módulos `features/landing/` (hero, sections, footer, header mobile) e `features
 3. Adicionar testes.
 
 ## Arquivos envolvidos
-- Modificar: `landing/components/*`, `legal-placeholder-page.tsx`
+- Modificar: `landing/components/*`, `legal-page.tsx`
 - Criar: testes de landing.
 
 ## Plano de implementação

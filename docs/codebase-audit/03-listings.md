@@ -263,12 +263,12 @@ Módulo `features/landing/`.
 Páginas legais.
 
 ## Contexto atual
-`features/legal/components/legal-placeholder-page.tsx`
+`features/legal/components/legal-page.tsx`
 
 ## Problemas encontrados
 
 ### [P3] Conteúdo legal placeholder
-**Arquivo:** `src/features/legal/components/legal-placeholder-page.tsx`
+**Arquivo:** `src/features/legal/components/legal-page.tsx`
 **Solução:** Substituir por conteúdo final.
 
 ## Solução proposta
