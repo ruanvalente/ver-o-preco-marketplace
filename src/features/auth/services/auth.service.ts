@@ -34,17 +34,29 @@ const TERMS_VERSION = "2026-10";
  * assim os Server Actions conseguem devolver estados previsíveis.
  */
 export async function signInWithPassword(
-  input: SignInInput
+  input: SignInInput,
+  diagnosticId?: string,
 ): Promise<AuthOperationResult> {
+  const start = performance.now();
+  const report = (stage: string, status?: number, code?: string) => {
+    if (!diagnosticId) return;
+    console.error(`[E2E auth] id=${diagnosticId} stage=${stage} ms=${Math.round(performance.now() - start)} status=${status ?? "none"} code=${code?.match(/^[a-z0-9_-]{1,64}$/i)?.[0] ?? "none"}`);
+  };
   try {
+    report("start");
     const supabase = await createClient();
+    report("client-ready");
     const { error } = await supabase.auth.signInWithPassword({
       email: input.email,
       password: input.password,
     });
 
+    report(error ? "sdk-error" : "sdk-success", error?.status, error?.code);
     return { error: error ? toAuthFailure(error) : null };
   } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number"
+      ? error.status : undefined;
+    report("exception", status, error instanceof Error ? error.name : typeof error);
     return { error: toAuthFailure(error) };
   }
 }

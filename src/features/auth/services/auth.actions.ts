@@ -40,7 +40,18 @@ export async function loginAction(
     return { status: "error", fieldErrors: validation.errors };
   }
 
-  const { error } = await signInWithPassword(validation.data);
+  const marker = formData.get("e2eAuthMarker");
+  if (/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")) {
+    console.error(`[E2E auth] gate diagnostics=${process.env.E2E_AUTH_DIAGNOSTICS === "1"} markerValid=${typeof marker === "string" && /^w[0-9]+-(desktop|mobile)-[a-f0-9]{8}$/.test(marker)}`);
+  }
+  const diagnosticId =
+    process.env.E2E_AUTH_DIAGNOSTICS === "1" &&
+    /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):/.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "") &&
+    typeof marker === "string" &&
+    /^w[0-9]+-(desktop|mobile)-[a-f0-9]{8}$/.test(marker)
+      ? marker
+      : undefined;
+  const { error } = await signInWithPassword(validation.data, diagnosticId);
 
   if (error) {
     return { status: "error", message: mapAuthError(error) };

@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SUPABASE_SCRIPT="$ROOT/scripts/e2e/supabase.sh"
+export E2E_WORKSPACE="${E2E_WORKSPACE:-${TMPDIR:-/tmp}/ver-o-preco-e2e-run-$$/workspace}"
 # shellcheck source=scripts/e2e/docker-runtime.sh
 . "$ROOT/scripts/e2e/docker-runtime.sh"
 managed=0
@@ -27,7 +28,7 @@ else
   managed=1
   status_file="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-e2e-status.XXXXXX")"
   trap 'rm -f -- "$status_file"; cleanup' EXIT INT TERM
-  (cd "$ROOT" && supabase status -o env --workdir .e2e/supabase >"$status_file")
+  (cd "${E2E_WORKSPACE:-$ROOT/.e2e/supabase}" && supabase status -o env >"$status_file")
   api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
   anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
   rm -f -- "$status_file"
@@ -39,6 +40,14 @@ else
   export NEXT_PUBLIC_SUPABASE_URL="$api_url"
   export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$anon_key"
 fi
+
+# CI provisions this same disposable local stack in an earlier step. Run the
+# PostgreSQL ACL checks in both managed and external-local modes, without a
+# service-role credential in browser workers, CI artifacts or process arguments.
+e2e_ensure_docker_runtime
+docker exec -i supabase_db_ver-o-preco-e2e \
+  psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  < "$ROOT/scripts/e2e/privileges.sql" >/dev/null
 
 cd "$ROOT"
 # Do not exec: replacing this shell would skip the EXIT trap and leak the

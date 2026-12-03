@@ -149,6 +149,8 @@ grep -Fqx 'project_id = "ver-o-preco-e2e"' "$TEST_WORKSPACE/supabase/config.toml
 grep -Fq 'stop --project-id ver-o-preco-e2e --no-backup --yes' "$FAKE_SUPABASE_LOG"
 test -s "$TEST_WORKSPACE/supabase/seed.sql"
 test -n "$(find "$TEST_WORKSPACE/supabase/migrations" -name '*.sql' -print -quit)"
+test -s "$TEST_WORKSPACE/supabase/migrations/0018_public_table_privileges.sql"
+test ! -e "$TEST_WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
 grep -q 'apikey: sb_publishable_fake-key' "$FAKE_CURL_LOG"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/success"
 grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \

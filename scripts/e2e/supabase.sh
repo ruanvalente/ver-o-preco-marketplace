@@ -165,14 +165,11 @@ case "${1:-}" in
     mkdir -p "$WORKSPACE/supabase/migrations"
     : >"$WORKSPACE/$SENTINEL"
     cp "$ROOT"/migrations/*.sql "$WORKSPACE/supabase/migrations/"
-    # Local default privileges for the public schema are narrower than the
-    # hosted project defaults that the versioned migrations rely on. Apply the
-    # hosted defaults in the disposable workspace before migrations create
-    # tables; the repository migrations and any remote project stay untouched.
-    cp "$ROOT/scripts/e2e/local-default-privileges.sql" \
-      "$WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
     prepare_ci_migration_copy
-    sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}/g" "$ROOT/scripts/e2e/seed.sql" > "$WORKSPACE/supabase/seed.sql"
+    : > "$WORKSPACE/supabase/seed.sql"
+    for index in 0 1 2 3; do
+      sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
+    done
     cat > "$WORKSPACE/supabase/config.toml" <<EOF
 project_id = "$PROJECT_ID"
 [db]

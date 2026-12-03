@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const { fromMock, createClientMock } = vi.hoisted(() => ({
+const { fromMock, createClientMock, getUserMock } = vi.hoisted(() => ({
   fromMock: vi.fn(),
   createClientMock: vi.fn(),
+  getUserMock: vi.fn(),
 }))
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -63,7 +64,8 @@ describe("getFavoriteProductIds", () => {
   beforeEach(() => {
     query = createQuery()
     fromMock.mockReturnValue(query)
-    createClientMock.mockResolvedValue({ from: fromMock })
+    getUserMock.mockResolvedValue({ data: { user: { id: firstId } }, error: null })
+    createClientMock.mockResolvedValue({ auth: { getUser: getUserMock }, from: fromMock })
   })
 
   it("deduplica IDs equivalentes em uma única consulta por request", async () => {
@@ -91,6 +93,15 @@ describe("getFavoriteProductIds", () => {
       data: [],
     })
 
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
+  it("não consulta favoritos como visitante anônimo", async () => {
+    getUserMock.mockResolvedValueOnce({ data: { user: null }, error: null })
+    await expect(getFavoriteProductIds([secondId])).resolves.toEqual({
+      ok: true,
+      data: [],
+    })
     expect(fromMock).not.toHaveBeenCalled()
   })
 })
