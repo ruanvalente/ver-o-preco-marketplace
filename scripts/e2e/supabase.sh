@@ -2,7 +2,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/e2e/docker-runtime.sh
+. "$ROOT/scripts/e2e/docker-runtime.sh"
 WORKSPACE="${E2E_WORKSPACE:-${ROOT}/.e2e/supabase}"
+PROJECT_ID="ver-o-preco-e2e"
 RUN_ID="${E2E_RUN_ID:-local}"
 WORKER_ID="${E2E_WORKER_ID:-0}"
 READINESS_TIMEOUT="${E2E_READINESS_TIMEOUT:-120}"
@@ -109,6 +112,15 @@ remove_owned_workspace() {
   }
   rm -rf -- "$WORKSPACE"
 }
+# Remove containers/volumes left by an interrupted or previous run. Kiri (and
+# some Docker-compatible engines) cannot restart exited Supabase containers, so
+# `supabase start` would otherwise fail with "container is not running: exited".
+# The first stop halts a running stack; a second removes the now-exited
+# containers, which the CLI only reaps on that later invocation.
+remove_stale_project_containers() {
+  supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
+  supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
+}
 prepare_ci_migration_copy() {
   [[ "${E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE:-0}" == "1" ]] || return 0
 
@@ -141,20 +153,28 @@ case "${1:-}" in
   setup)
     require_command supabase
     require_command curl
+    e2e_ensure_docker_runtime
     if [ -n "${NEXT_PUBLIC_SUPABASE_URL:-}" ] && ! is_local_url "$NEXT_PUBLIC_SUPABASE_URL"; then echo "Recusando endpoint Supabase não-local." >&2; exit 1; fi
     if [ -n "${SUPABASE_URL:-}" ] && ! is_local_url "$SUPABASE_URL"; then echo "Recusando endpoint Supabase não-local." >&2; exit 1; fi
     case "$RUN_ID" in *[!A-Za-z0-9.-]*) echo "E2E_RUN_ID inválido." >&2; exit 1 ;; esac
     case "$WORKER_ID" in *[!A-Za-z0-9.-]*) echo "E2E_WORKER_ID inválido." >&2; exit 1 ;; esac
+    remove_stale_project_containers
     remove_owned_workspace
     workspace_is_allowed || { echo "Workspace E2E fora das raízes permitidas." >&2; exit 1; }
     WORKSPACE="$CANONICAL_WORKSPACE"
     mkdir -p "$WORKSPACE/supabase/migrations"
     : >"$WORKSPACE/$SENTINEL"
     cp "$ROOT"/migrations/*.sql "$WORKSPACE/supabase/migrations/"
+    # Local default privileges for the public schema are narrower than the
+    # hosted project defaults that the versioned migrations rely on. Apply the
+    # hosted defaults in the disposable workspace before migrations create
+    # tables; the repository migrations and any remote project stay untouched.
+    cp "$ROOT/scripts/e2e/local-default-privileges.sql" \
+      "$WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
     prepare_ci_migration_copy
     sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}/g" "$ROOT/scripts/e2e/seed.sql" > "$WORKSPACE/supabase/seed.sql"
-    cat > "$WORKSPACE/supabase/config.toml" <<'EOF'
-project_id = "ver-o-preco-e2e"
+    cat > "$WORKSPACE/supabase/config.toml" <<EOF
+project_id = "$PROJECT_ID"
 [db]
 port = 54322
 [api]
@@ -191,7 +211,11 @@ EOF
       WORKSPACE="$CANONICAL_WORKSPACE"
       if [ -f "$CANONICAL_WORKSPACE/$SENTINEL" ] &&
         [ ! -L "$CANONICAL_WORKSPACE/$SENTINEL" ]; then
-        (cd "$CANONICAL_WORKSPACE" && supabase stop --no-backup) || true
+        if e2e_resolve_docker_runtime; then
+          remove_stale_project_containers
+        else
+          echo "Runtime Docker não resolvido; containers do workspace não foram parados." >&2
+        fi
         rm -rf -- "$CANONICAL_WORKSPACE"
       else
         echo "Workspace E2E sem sentinel; preservado." >&2

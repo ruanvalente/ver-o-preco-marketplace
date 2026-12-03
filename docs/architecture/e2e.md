@@ -7,6 +7,25 @@ com a CLI oficial do Supabase instalada separadamente. Não presumimos que Kiri
 esteja instalado e não o substituímos silenciosamente por Docker Desktop,
 Colima ou OrbStack.
 
+O harness resolve o runtime assim (`scripts/e2e/docker-runtime.sh`):
+
+1. Se `DOCKER_HOST` já estiver definido, ele é respeitado — mas apenas se for
+   local (`unix://`, named pipe do Windows ou `tcp://` para loopback).
+   `DOCKER_HOST` remoto é recusado; este harness é local/CI e nunca provisiona
+   containers fora da máquina.
+2. Sem `DOCKER_HOST`, o socket padrão documentado do Kiri
+   (`$HOME/.kiri/run/docker.sock`) é usado quando existe. A CLI do Supabase não
+   lê os contextos do Docker, por isso sem essa detecção ela cairia no socket do
+   Docker Desktop.
+3. Sem socket Kiri, o comportamento padrão do runtime local é mantido.
+4. Se nenhum runtime responder, o setup falha cedo com instruções (iniciar o
+   Kiri ou definir `DOCKER_HOST` local) em vez de um erro cru do daemon.
+
+O setup remove containers/volumes remanescentes do projeto efêmero
+(`ver-o-preco-e2e`) antes de iniciar, e o teardown também os remove. Isso torna
+execuções consecutivas recuperáveis: alguns runtimes Docker-compatible, como o
+Kiri, não reiniciam containers do Supabase que ficaram em estado `exited`.
+
 Com Kiri em execução:
 
 ```sh
@@ -24,6 +43,19 @@ silenciosamente de `supabase status -o env`; a chave nunca é impressa. A saída
 do `supabase start` também é capturada e, em falhas, passa por redaction de
 chaves, tokens, Bearer/JWT e linhas tabulares de credenciais. Nunca aponte esse
 comando para o projeto remoto.
+
+O banco local do Supabase concede *default privileges* mais restritos em
+`public` do que um projeto hospedado. Como as migrations versionadas dependem dos
+defaults do ambiente hospedado, o setup copia
+`scripts/e2e/local-default-privileges.sql` para a cópia descartável como
+`0000_e2e_default_privileges.sql`, antes das migrations que criam tabelas. O
+arquivo versionado em `migrations/` e o projeto remoto não são alterados; RLS
+continua sendo a fronteira de autorização.
+
+O seed de usuários espelha o formato criado pela Auth API (`instance_id`, tokens
+de confirmação/recuperação/troca como `''`, `email_change` vazio e metadados
+`raw_app_meta_data`/`raw_user_meta_data`). Inserir apenas as colunas básicas faz
+o GoTrue falhar ao autenticar por password com erro de schema.
 
 ## CI
 
