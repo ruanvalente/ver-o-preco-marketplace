@@ -48,6 +48,7 @@ Registro das migrations do projeto `veropreco` (Supabase, projeto
 | 0020 | 0020_product_images_active_policy.sql | Aplicada em 03/12/2026 — policy do bucket product-images restrita a produtos ativos + dono (#116) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
 | 0021 | 0021_align_web_vital_events_0017.sql | Aplicada em 03/12/2026 — alinha policy e CHECK de `navigation_type` com o arquivo da 0017 (#132) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
 | 0022 | 0022_fix_handle_updated_at_and_profiles_rls.sql | Aplicada em 03/12/2026 — `search_path` de `handle_updated_at` e policies de `profiles` com `(select auth.uid())` (#134) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
+| 0023 | 0023_restrict_profiles_select_columns.sql | Criada neste PR, aguardando aplicação — SELECT em `profiles` passa a ser por coluna (só as 6 colunas públicas) para anon e authenticated (#121) | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 
 ## Ajustes pontuais feitos em 03/12/2026, antes das migrations 0019–0022
 
