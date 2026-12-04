@@ -32,7 +32,7 @@ Registro das migrations do projeto `veropreco` (Supabase, projeto
 | 0004 | 0004_listing_images.sql | Aplicada, com drift de grant (anon com EXECUTE em `replace_product_images`, corrigido em 03/12/2026, ver 0019) | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 | 0005 | 0005_favorites.sql | Aplicada | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 | 0006 | 0006_profile_avatars.sql | Aplicada | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
-| 0007 | 0007_chat.sql | Aplicada, com drift de grant (anon com EXECUTE em funções de chat, corrigido em 03/12/2026, ver 0019) | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
+| 0007 | 0007_chat.sql | Aplicada, com drift de grant (anon com EXECUTE em funções de chat, corrigido em 03/12/2026, ver 0019). Correção só de arquivo em 04/12/2026 (#144, ADR-0012): removido o `ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY` redundante — nunca executável como `postgres` (tabela de `supabase_realtime_admin`); RLS já habilitado pela extensão. Sem mudança de estado em produção, sem nova migration. | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 | 0008 | 0008_chat_rls_recursion_fix.sql | Aplicada | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 | 0009 | 0009_profile_auth_sync.sql | Aplicada | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
 | 0010 | 0010_chat_signed_url_authorization.sql | Aplicada | a confirmar | produção (veropreco) | Ruan | Painel do Supabase |
