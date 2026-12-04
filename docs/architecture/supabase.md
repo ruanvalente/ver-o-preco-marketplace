@@ -530,7 +530,7 @@ then declares only the operations used by the app:
 
 | Object | anon | authenticated | service_role |
 | --- | --- | --- | --- |
-| profiles | SELECT | SELECT, INSERT, UPDATE | none |
+| profiles | SELECT (id, display_name, avatar_path, location, created_at, updated_at) | SELECT (same columns), INSERT, UPDATE | none |
 | categories | SELECT | SELECT | none |
 | products, product_images | SELECT | SELECT, INSERT, UPDATE, DELETE | none |
 | favorites | none | SELECT, INSERT, DELETE | none |
@@ -547,6 +547,14 @@ or RLS policies. Future tables and sequences must declare grants in their own
 migrations. Default ACLs are intentionally left alone: they are owner-specific
 and may differ between hosted and local installations. A new object must not
 depend on inherited default privileges.
+
+Since migration 0023 (`#121`), `profiles` SELECT is granted per column
+instead of at table level: the "Anyone can read public profiles" policy
+still allows all rows, but the Data API can only return the six public
+columns listed above. A column added later has no grant and is not readable
+until a migration explicitly grants it. Never re-grant table-level SELECT
+on `profiles` to `anon` or `authenticated` — that would silently reopen
+every column, including future ones.
 
 ## 19. Indexing
 

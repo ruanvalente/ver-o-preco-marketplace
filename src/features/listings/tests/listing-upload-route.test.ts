@@ -11,10 +11,18 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   getPublicUrl: vi.fn(),
   rpc: vi.fn(),
+  getServiceRoleClient: vi.fn(),
+  serviceFrom: vi.fn(),
+  serviceUpload: vi.fn(),
+  serviceGetPublicUrl: vi.fn(),
 }))
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mocks.createClient,
+}))
+
+vi.mock("@/lib/supabase/service-role", () => ({
+  getServiceRoleSupabaseClient: mocks.getServiceRoleClient,
 }))
 
 import { POST } from "@/app/api/uploads/listings/route"
@@ -28,6 +36,10 @@ const fakeClient = {
   auth: { getUser: mocks.getUser },
   storage: { from: mocks.from },
   rpc: mocks.rpc,
+}
+
+const fakeServiceClient = {
+  storage: { from: mocks.serviceFrom },
 }
 
 type RequestOptions = {
@@ -76,6 +88,7 @@ describe("POST /api/uploads/listings", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.createClient.mockResolvedValue(fakeClient)
+    mocks.getServiceRoleClient.mockReturnValue(fakeServiceClient)
     mocks.getUser.mockResolvedValue({
       data: { user: { id: userId } },
       error: null,
@@ -84,13 +97,22 @@ describe("POST /api/uploads/listings", () => {
       upload: mocks.upload,
       getPublicUrl: mocks.getPublicUrl,
     })
+    mocks.serviceFrom.mockReturnValue({
+      upload: mocks.serviceUpload,
+      getPublicUrl: mocks.serviceGetPublicUrl,
+    })
     mocks.upload.mockResolvedValue({ data: { path: storagePath }, error: null })
     mocks.getPublicUrl.mockReturnValue({ data: { publicUrl } })
+    mocks.serviceUpload.mockResolvedValue({
+      data: { path: storagePath },
+      error: null,
+    })
+    mocks.serviceGetPublicUrl.mockReturnValue({ data: { publicUrl } })
   })
 
   it("validates and stores a valid image once with server-derived path and type", async () => {
     const bytes = buildPng({ width: 800, height: 600 })
-    mocks.upload.mockImplementation(async (path: string) => ({
+    mocks.serviceUpload.mockImplementation(async (path: string) => ({
       data: { path },
       error: null,
     }))
@@ -102,10 +124,10 @@ describe("POST /api/uploads/listings", () => {
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(body.ok).toBe(true)
     expect(body.data?.url).toBe(publicUrl)
-    expect(body.data?.storagePath).toBe(mocks.upload.mock.calls[0][0])
+    expect(body.data?.storagePath).toBe(mocks.serviceUpload.mock.calls[0][0])
 
-    expect(mocks.upload).toHaveBeenCalledTimes(1)
-    const [path, uploadedBytes, options] = mocks.upload.mock.calls[0]
+    expect(mocks.serviceUpload).toHaveBeenCalledTimes(1)
+    const [path, uploadedBytes, options] = mocks.serviceUpload.mock.calls[0]
 
     expect(path).toMatch(
       new RegExp(`^${userId}/\\d+-[0-9a-f-]{36}\\.png$`),
@@ -117,7 +139,43 @@ describe("POST /api/uploads/listings", () => {
       contentType: "image/png",
       upsert: false,
     })
-    expect(mocks.getPublicUrl).toHaveBeenCalledWith(path)
+    expect(mocks.serviceGetPublicUrl).toHaveBeenCalledWith(path)
+  })
+
+  it("writes through the service-role client, never the user-scoped client", async () => {
+    const response = await POST(
+      createRequest({ bytes: buildPng({ width: 800, height: 600 }) }),
+    )
+    const body = await readJson(response)
+
+    expect(response.status).toBe(200)
+    expect(body.ok).toBe(true)
+    // The Storage write must not go through the user-scoped client: after
+    // migration 0024 that client has no INSERT/UPDATE policy on
+    // `product-images`, so a write through it would be denied.
+    expect(mocks.getServiceRoleClient).toHaveBeenCalledTimes(1)
+    expect(mocks.serviceFrom).toHaveBeenCalledWith("product-images")
+    expect(mocks.serviceUpload).toHaveBeenCalledTimes(1)
+    expect(mocks.from).not.toHaveBeenCalled()
+    expect(mocks.upload).not.toHaveBeenCalled()
+  })
+
+  it("returns 500 when the service-role client is unavailable and never writes", async () => {
+    mocks.getServiceRoleClient.mockImplementation(() => {
+      throw new Error("Missing Supabase service role environment variables")
+    })
+
+    const response = await POST(createRequest({ bytes: buildPng() }))
+    const body = await readJson(response)
+
+    expect(response.status).toBe(500)
+    expect(body).toEqual({
+      ok: false,
+      code: "upload_failed",
+      error: "Não foi possível enviar a imagem. Tente novamente.",
+    })
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
+    expect(mocks.upload).not.toHaveBeenCalled()
   })
 
   it("ignores client-supplied userId, path, filename and contentType", async () => {
@@ -136,10 +194,10 @@ describe("POST /api/uploads/listings", () => {
     )
 
     expect(response.status).toBe(200)
-    expect(mocks.upload.mock.calls[0][0]).toMatch(
+    expect(mocks.serviceUpload.mock.calls[0][0]).toMatch(
       new RegExp(`^${userId}/\\d+-[0-9a-f-]{36}\\.jpg$`),
     )
-    expect(mocks.upload.mock.calls[0][2]).toMatchObject({
+    expect(mocks.serviceUpload.mock.calls[0][2]).toMatchObject({
       contentType: "image/jpeg",
     })
   })
@@ -156,7 +214,7 @@ describe("POST /api/uploads/listings", () => {
       code: "unauthenticated",
       error: "Sua sessão expirou. Entre novamente.",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 401 for a revoked or invalid session and never writes", async () => {
@@ -178,7 +236,7 @@ describe("POST /api/uploads/listings", () => {
       code: "unauthenticated",
       error: "Sua sessão expirou. Entre novamente.",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 403 for a divergent Origin and never writes", async () => {
@@ -191,7 +249,7 @@ describe("POST /api/uploads/listings", () => {
 
     expect(response.status).toBe(403)
     expect(await readJson(response)).toMatchObject({ ok: false, code: "forbidden" })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 415 for a MIME type outside the allowlist", async () => {
@@ -208,7 +266,7 @@ describe("POST /api/uploads/listings", () => {
       code: "unsupported_type",
       error: "Formato não suportado. Use JPG, PNG ou WebP.",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 400 when the real signature diverges from the declared type", async () => {
@@ -224,7 +282,7 @@ describe("POST /api/uploads/listings", () => {
       ok: false,
       code: "signature_mismatch",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 400 for a truncated image", async () => {
@@ -234,7 +292,7 @@ describe("POST /api/uploads/listings", () => {
 
     expect(response.status).toBe(400)
     expect(await readJson(response)).toMatchObject({ code: "corrupt" })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("logs the effective byte length on rejection", async () => {
@@ -266,7 +324,7 @@ describe("POST /api/uploads/listings", () => {
 
     expect(response.status).toBe(400)
     expect(await readJson(response)).toMatchObject({ code: "corrupt" })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 400 for invalid dimensions", async () => {
@@ -278,7 +336,7 @@ describe("POST /api/uploads/listings", () => {
     expect(await readJson(response)).toMatchObject({
       code: "invalid_dimensions",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 413 from Content-Length before parsing the body", async () => {
@@ -295,7 +353,7 @@ describe("POST /api/uploads/listings", () => {
 
     expect(response.status).toBe(413)
     expect(await readJson(response)).toMatchObject({ code: "too_large" })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 413 when the declared file size exceeds the limit", async () => {
@@ -309,7 +367,7 @@ describe("POST /api/uploads/listings", () => {
       code: "too_large",
       error: "A imagem deve ter no máximo 5 MB.",
     })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 400 when the file field is missing", async () => {
@@ -317,11 +375,11 @@ describe("POST /api/uploads/listings", () => {
 
     expect(response.status).toBe(400)
     expect(await readJson(response)).toMatchObject({ code: "invalid_request" })
-    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(mocks.serviceUpload).not.toHaveBeenCalled()
   })
 
   it("returns 500 without leaking the storage error", async () => {
-    mocks.upload.mockResolvedValue({
+    mocks.serviceUpload.mockResolvedValue({
       data: null,
       error: { message: "boom: internal storage detail" },
     })

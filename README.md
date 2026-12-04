@@ -70,7 +70,7 @@ Consulte [PRODUCT.md](./PRODUCT.md) para o escopo e as decisões de produto e [d
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
    ```
 
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` é a forma preferida. `src/config/env.ts` também aceita as aliases legadas `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SUPABASE_KEY`, mas defina apenas uma das três — todas são variáveis `NEXT_PUBLIC_*`, portanto públicas no browser. `NEXT_PUBLIC_SITE_URL` é opcional em desenvolvimento. Configure também a URL do site e o redirect `/auth/callback` em **Supabase → Authentication → URL Configuration**, conforme [a documentação de arquitetura do Supabase](./docs/architecture/supabase.md).
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` é a forma preferida. `src/config/env.ts` também aceita as aliases legadas `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SUPABASE_KEY`, mas defina apenas uma das três — todas são variáveis `NEXT_PUBLIC_*`, portanto públicas no browser. A precedência canônica, seguida pelo código e pelo `.env.example`, é: 1. `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (preferida), 2. `NEXT_PUBLIC_SUPABASE_ANON_KEY` (legada), 3. `NEXT_PUBLIC_SUPABASE_KEY` (legada). `NEXT_PUBLIC_SITE_URL` é opcional em desenvolvimento. Configure também a URL do site e o redirect `/auth/callback` em **Supabase → Authentication → URL Configuration**, conforme [a documentação de arquitetura do Supabase](./docs/architecture/supabase.md).
 
 5. Consulte a seção [Banco de dados e migrations](#banco-de-dados-e-migrations) antes de aplicar os scripts SQL. Para dados de demonstração, avalie o seed em [`seeds/`](./seeds/).
 6. Inicie o servidor:
