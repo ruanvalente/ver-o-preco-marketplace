@@ -1,0 +1,56 @@
+-- Close the direct Storage upload bypass for the product-images bucket (#129).
+--
+-- Effective upload path (confirmed in #129): POST /api/uploads/listings.
+-- The route resolves the session server-side, validates the bytes with the
+-- shared magic-byte pipeline (src/lib/uploads/validate-image.ts) and only
+-- then writes to Storage with a server-derived path
+-- (src/features/listings/services/listing-upload.service.ts). That pipeline
+-- was introduced by #101 (docs/adr/0009-server-side-upload-validation.md),
+-- which deliberately left direct Storage writes enabled for old client
+-- bundles (A9 in docs/plans/025-issue-101-server-side-upload-validation.md)
+-- and deferred closing the bypass to this follow-up issue.
+--
+-- The bypass: any authenticated user could call
+-- supabase.storage.from('product-images').upload() directly from the
+-- browser, with their own JWT. The INSERT policy from
+-- 0016_product_images_bucket_limits.sql only checked the owner folder, a
+-- single path segment and the file extension, and the bucket
+-- allowed_mime_types only check the client-declared MIME type. Neither
+-- inspects the bytes, so a non-image file renamed to .jpg (or any content
+-- with a spoofed content type) could be written without ever passing the
+-- magic-byte validation.
+--
+-- This migration removes the authenticated INSERT and UPDATE policies for
+-- `product-images`. With no policy granting them, authenticated users can
+-- no longer write objects directly, so the route is the only write path.
+-- The server route writes with the service-role client, which bypasses RLS
+-- by design, so no service_role policy is needed here.
+--
+-- Unchanged on purpose:
+-- * SELECT policies from 0020_product_images_active_policy.sql (public
+--   reads only for images of active products; owners read their own).
+-- * DELETE policy from 0016 (authenticated, owner folder): the client
+--   cleanup of not-yet-persisted images
+--   (src/features/listings/services/listing-storage.service.ts) and the
+--   server cleanup of persisted images both delete with the user-scoped
+--   client. Deleting cannot smuggle unvalidated content into a listing.
+-- * The `avatars` and `chat-images` buckets keep their current policies;
+--   closing their direct-write paths is a separate follow-up, not #129.
+--
+-- Breaking change, intentional: client bundles that upload directly to
+-- Storage (pre-#101) now receive a policy error on INSERT/UPDATE. That is
+-- the point of this issue; the route has been the documented path since
+-- #101 and deployments are atomic per Next.js deployment.
+--
+-- Issue: #129.
+-- Apply with the Supabase SQL editor, or:
+--   psql "$DATABASE_URL" -f migrations/0023_restrict_product_images_writes_to_server.sql
+
+DROP POLICY IF EXISTS "Sellers can upload product images" ON storage.objects;
+
+DROP POLICY IF EXISTS "Sellers can update own product images" ON storage.objects;
+
+-- No INSERT or UPDATE policy is recreated for `product-images`: with RLS
+-- enabled on storage.objects, the absence of a granting policy denies
+-- direct writes by anon/authenticated, while the service-role client used
+-- by POST /api/uploads/listings bypasses RLS and remains the only writer.

@@ -1,6 +1,6 @@
-import type { createClient } from "@/lib/supabase/server"
 import type { UploadImageRules, UploadResult } from "@/lib/uploads/types"
 import { validateUploadImage } from "@/lib/uploads/validate-image"
+import { getServiceRoleSupabaseClient } from "@/lib/supabase/service-role"
 
 import {
   LISTING_IMAGE_ALLOWED_MIME_TYPES,
@@ -9,8 +9,6 @@ import {
   LISTING_IMAGE_MAX_DIMENSION,
   LISTING_IMAGE_MAX_PIXELS,
 } from "../constants"
-
-type ServerClient = Awaited<ReturnType<typeof createClient>>
 
 export type UploadedListingImage = {
   storagePath: string
@@ -41,19 +39,22 @@ export const LISTING_IMAGE_UPLOAD_RULES: UploadImageRules = {
 }
 
 type UploadListingImageInput = {
-  supabase: ServerClient
   userId: string
   formData: FormData
 }
 
 /**
- * Validates and stores one listing image with the authenticated user client.
+ * Validates and stores one listing image.
  *
- * The path is derived exclusively from the server-side user id; form fields
+ * The Storage write happens with the service-role client, after the
+ * server-side validation above. Migration 0023 removed the authenticated
+ * INSERT/UPDATE policies for `product-images`, so a direct Storage write
+ * with the user-scoped client is denied: the route is the only write path
+ * and every written byte was validated first. Identity and path still
+ * come exclusively from the server-side session (`userId`); form fields
  * named `userId`, `path`, `filename` or `contentType` are ignored.
  */
 export async function uploadListingImageForUser({
-  supabase,
   userId,
   formData,
 }: UploadListingImageInput): Promise<UploadResult<UploadedListingImage>> {
@@ -79,7 +80,9 @@ export async function uploadListingImageForUser({
   const storagePath = `${userId}/${Date.now()}-${crypto.randomUUID()}.${validation.data.extension}`
 
   try {
-    const { data, error } = await supabase.storage
+    const storage = getServiceRoleSupabaseClient()
+
+    const { data, error } = await storage.storage
       .from(LISTING_IMAGE_BUCKET)
       .upload(storagePath, validation.data.bytes, {
         cacheControl: "3600",
@@ -96,7 +99,7 @@ export async function uploadListingImageForUser({
       }
     }
 
-    const { data: publicUrlData } = supabase.storage
+    const { data: publicUrlData } = storage.storage
       .from(LISTING_IMAGE_BUCKET)
       .getPublicUrl(data.path)
 
