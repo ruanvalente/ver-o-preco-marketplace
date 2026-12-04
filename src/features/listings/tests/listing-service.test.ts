@@ -18,9 +18,6 @@ const supabaseMocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   storageFrom: vi.fn(),
-  getPublicUrl: vi.fn((path: string) => ({
-    data: { publicUrl: `https://cdn.example.com/${path}` },
-  })),
   remove: vi.fn(),
 }))
 
@@ -168,7 +165,6 @@ describe("listing.service", () => {
     supabaseMocks.rpc.mockResolvedValue({ data: null, error: null })
     supabaseMocks.remove.mockResolvedValue({ data: null, error: null })
     supabaseMocks.storageFrom.mockReturnValue({
-      getPublicUrl: supabaseMocks.getPublicUrl,
       remove: supabaseMocks.remove,
     })
 
@@ -191,7 +187,7 @@ describe("listing.service", () => {
       if (result.ok) {
         expect(result.data?.title).toBe(createRow().title)
         expect(result.data?.images[0].url).toBe(
-          `https://cdn.example.com/${sellerId}/photo-1.png`,
+          `/api/listing-images?path=${sellerId}%2Fphoto-1.png`,
         )
       }
     })
@@ -364,7 +360,7 @@ describe("listing.service", () => {
           status: "active",
         })
         expect(result.data.page.items[0].image?.url).toBe(
-          `https://cdn.example.com/${sellerId}/photo-1.png`,
+          `/api/listing-images?path=${sellerId}%2Fphoto-1.png`,
         )
       }
     })

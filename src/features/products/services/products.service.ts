@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache"
 
+import { getListingImageUrl } from "@/features/listings/utils/listing-image-url"
 import { getPublicSupabaseClient } from "@/lib/supabase/public"
 
 import {
@@ -35,24 +36,9 @@ function failure<T>(context: string, error: unknown): ServiceResult<T> {
 }
 
 function createMapperOptions(): MapProductOptions {
-  const supabase = getPublicSupabaseClient()
-
   return {
     referenceDate: new Date().toISOString(),
-    resolveImageUrl: (storagePath) => {
-      if (!storagePath) {
-        return ""
-      }
-
-      // Seeds locais e URLs absolutas já são utilizáveis pelo next/image.
-      if (storagePath.startsWith("/") || storagePath.startsWith("http")) {
-        return storagePath
-      }
-
-      return supabase.storage
-        .from("product-images")
-        .getPublicUrl(storagePath).data.publicUrl
-    },
+    resolveImageUrl: getListingImageUrl,
   }
 }
 

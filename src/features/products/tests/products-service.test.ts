@@ -3,12 +3,9 @@ import { cacheTag } from "next/cache"
 
 import { parseProductFilters } from "../utils/query"
 
-const { fromMock, rpcMock, getPublicUrlMock } = vi.hoisted(() => ({
+const { fromMock, rpcMock } = vi.hoisted(() => ({
   fromMock: vi.fn(),
   rpcMock: vi.fn(),
-  getPublicUrlMock: vi.fn(() => ({
-    data: { publicUrl: "https://cdn.example.com/image.png" },
-  })),
 }))
 
 vi.mock("next/cache", () => ({
@@ -20,9 +17,6 @@ vi.mock("@/lib/supabase/public", () => ({
   getPublicSupabaseClient: () => ({
     from: fromMock,
     rpc: rpcMock,
-    storage: {
-      from: () => ({ getPublicUrl: getPublicUrlMock }),
-    },
   }),
 }))
 
@@ -143,6 +137,24 @@ describe("products.service", () => {
       await expect(getProductById(productId)).resolves.toEqual({
         ok: true,
         data: null,
+      })
+    })
+
+    it("points stored product images at the session-aware read route", async () => {
+      const storagePath = `${productId}/photo.png`
+      fromMock.mockReturnValue(createQuery({
+        data: {
+          ...productRow,
+          images: [{ ...productRow.images[0], storage_path: storagePath }],
+        },
+        error: null,
+      }))
+
+      const result = await getProductById(productId)
+
+      expect(result).toMatchObject({
+        ok: true,
+        data: { image: { url: `/api/listing-images?path=${productId}%2Fphoto.png` } },
       })
     })
 

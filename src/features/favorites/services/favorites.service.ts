@@ -1,6 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js"
 import { cache } from "react"
 
+import { getListingImageUrl } from "@/features/listings/utils/listing-image-url"
 import { createClient } from "@/lib/supabase/server"
 import type {
   ProductSummary,
@@ -30,25 +30,6 @@ function failure<T>(context: string, error: unknown): ServiceResult<T> {
   return { ok: false, error: FAVORITES_LOAD_ERROR }
 }
 
-function createMapperOptions(supabase: SupabaseClient) {
-  return {
-    referenceDate: new Date().toISOString(),
-    resolveImageUrl: (storagePath: string) => {
-      if (!storagePath) {
-        return ""
-      }
-
-      if (storagePath.startsWith("/") || storagePath.startsWith("http")) {
-        return storagePath
-      }
-
-      return supabase.storage
-        .from("product-images")
-        .getPublicUrl(storagePath).data.publicUrl
-    },
-  }
-}
-
 /**
  * Lê os favoritos do usuário autenticado. O RLS limita o resultado ao dono
  * da sessão; `userId` só restringe novamente o conjunto da consulta.
@@ -74,7 +55,10 @@ export async function getFavoriteProducts(
       return failure("getFavoriteProducts", error)
     }
 
-    const options = createMapperOptions(supabase)
+    const options = {
+      referenceDate: new Date().toISOString(),
+      resolveImageUrl: getListingImageUrl,
+    }
     const rows = data ?? []
     const products: ProductSummary[] = []
     let unavailableCount = 0

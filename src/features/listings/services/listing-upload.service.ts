@@ -1,6 +1,7 @@
 import type { UploadImageRules, UploadResult } from "@/lib/uploads/types"
 import { validateUploadImage } from "@/lib/uploads/validate-image"
 import { getServiceRoleSupabaseClient } from "@/lib/supabase/service-role"
+import { getListingImageUrl } from "../utils/listing-image-url"
 
 import {
   LISTING_IMAGE_ALLOWED_MIME_TYPES,
@@ -99,15 +100,11 @@ export async function uploadListingImageForUser({
       }
     }
 
-    const { data: publicUrlData } = storage.storage
-      .from(LISTING_IMAGE_BUCKET)
-      .getPublicUrl(data.path)
-
     return {
       ok: true,
       data: {
         storagePath: data.path,
-        url: publicUrlData.publicUrl,
+        url: getListingImageUrl(data.path),
       },
     }
   } catch {

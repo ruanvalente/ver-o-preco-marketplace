@@ -82,6 +82,11 @@ efêmero, sem nenhum strip, e o guarda SQL de live-policies prova que o
 RLS está habilitado lendo o catálogo (`relrowsecurity`), em vez de
 tentar ativá-lo.
 
+O job `live-policies` roda `bun run test:e2e:live` no ambiente efêmero.
+Ele valida downloads no bucket privado de fotos de anúncios, o acesso ao
+Storage de chat e avatares e a entrega de mensagens via Realtime. O teste
+envia a mensagem após o evento de prontidão de Postgres Changes.
+
 ## Segurança e isolamento
 
 Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em

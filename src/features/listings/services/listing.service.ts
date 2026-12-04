@@ -1,10 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 import { createClient } from "@/lib/supabase/server";
 
 import { LISTING_IMAGE_BUCKET } from "../constants"
 import { removeListingImagePathsWithRetry } from "./listing-orphan-cleanup.service";
 import { isListingId } from "../schemas/listing.schemas";
+import { getListingImageUrl } from "../utils/listing-image-url";
 import type {
   Listing,
   ListingImageInput,
@@ -57,23 +56,9 @@ function failure<T>(context: string, error: unknown): ListingServiceResult<T> {
   return { ok: false, error: LOAD_ERROR };
 }
 
-function createMapperOptions(supabase: SupabaseClient): MapListingOptions {
-  return {
-    resolveImageUrl: (storagePath) => {
-      if (!storagePath) {
-        return "";
-      }
-
-      if (storagePath.startsWith("/") || storagePath.startsWith("http")) {
-        return storagePath;
-      }
-
-      return supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .getPublicUrl(storagePath).data.publicUrl;
-    },
-  };
-}
+const listingMapperOptions: MapListingOptions = {
+  resolveImageUrl: getListingImageUrl,
+};
 
 function toRpcImages(images: ListingImageInput[]) {
   return images.map((image) => ({
@@ -122,7 +107,7 @@ export async function getListingForOwner(
 
     return {
       ok: true,
-      data: mapListing(data, createMapperOptions(supabase)),
+      data: mapListing(data, listingMapperOptions),
     };
   } catch (error) {
     return failure("getListingForOwner", error);
@@ -190,11 +175,9 @@ export async function getListingsForOwner(
       return failure("getListingsForOwner", error);
     }
 
-    const options = createMapperOptions(supabase);
-
     return {
       ok: true,
-      data: (data ?? []).map((row) => mapListingSummary(row, options)),
+      data: (data ?? []).map((row) => mapListingSummary(row, listingMapperOptions)),
     };
   } catch (error) {
     return failure("getListingsForOwner", error);
@@ -271,7 +254,6 @@ export async function getOwnerListingDashboard(
 
     const pageSize = Math.min(Math.max(filters.pageSize, 1), 24);
     const requestedPage = Math.max(filters.page, 1);
-    const mapperOptions = createMapperOptions(supabase);
 
     if (search) {
       const rpcArgs = {
@@ -349,7 +331,7 @@ export async function getOwnerListingDashboard(
         data: {
           counts,
           page: {
-            items: pageRows.map((row) => mapOwnerSearchRow(row, mapperOptions)),
+            items: pageRows.map((row) => mapOwnerSearchRow(row, listingMapperOptions)),
             total,
             page,
             pageSize,
@@ -417,7 +399,7 @@ export async function getOwnerListingDashboard(
         counts,
         page: {
           items: (pageResult.data ?? []).map((row) =>
-            mapListingSummary(row, mapperOptions),
+            mapListingSummary(row, listingMapperOptions),
           ),
           total,
           page,

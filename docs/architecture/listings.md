@@ -297,7 +297,14 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
   (no pixel decoding). The catalog never renders wider than ~1_200 px, so
   anything above these limits is downscaled before it is useful.
 
-- The bucket is public for reads because the catalog is public.
+- Migration 0025 (`#147`) makes the bucket private. Storage RLS allows
+  downloads for images linked to an active listing when the path is in
+  its seller's folder. Authenticated sellers can read and delete files in
+  their own folders, including uploads before they are linked.
+- `GET /api/listing-images` uses the caller's Supabase session and skips
+  application, optimizer and upstream cache reuse. Storage users cannot
+  issue signed URLs for these files. Details and rollout are recorded in
+  [ADR-0013](../adr/0013-protect-listing-image-reads.md).
 - `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
   `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
   ['image/jpeg','image/jpg','image/png','image/webp']`.
