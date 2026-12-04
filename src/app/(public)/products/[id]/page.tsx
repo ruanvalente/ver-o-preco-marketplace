@@ -15,6 +15,7 @@ import {
 import { formatPrice } from "@/features/products/utils/format"
 import { getCurrentUser } from "@/features/auth/services/session.service"
 import { getFavoriteProductIds } from "@/features/favorites/services/favorites.service"
+import { getSiteUrl } from "@/lib/site-url"
 
 type ProductDetailPageProps = {
   params: Promise<{ id: string }>
@@ -27,26 +28,51 @@ export async function generateMetadata({
   const result = await getProductById(id)
 
   if (!result.ok) {
-    return { title: "Anúncio indisponível — Ver-o-Preço" }
+    return {
+      title: "Anúncio indisponível — Ver-o-Preço",
+      robots: { index: false, follow: false },
+    }
   }
 
   if (!result.data) {
-    return { title: "Anúncio não encontrado — Ver-o-Preço" }
+    return {
+      title: "Anúncio não encontrado — Ver-o-Preço",
+      robots: { index: false, follow: false },
+    }
   }
 
   const product = result.data
   const title = `${product.title} — Ver-o-Preço`
   const description = `${product.title} por ${formatPrice(product.price)} em ${product.location.label}. Negocie pelo chat do Ver-o-Preço.`
+  const canonicalUrl = `${getSiteUrl()}/products/${id}`
+  // OG híbrido: URL pública direta do Storage para anúncios ativos com
+  // imagem; o asset de marca é o fallback (e o padrão global). Nunca usar a
+  // rota session-aware `/api/listing-images` como `og:image`: crawlers não
+  // têm sessão e a resposta é `Cache-Control: private, no-store`.
+  const primaryImage =
+    product.images.find((image) => image.isPrimary) ?? product.images[0]
+  const ogImage = primaryImage?.publicUrl ?? "/og-image.png"
 
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
       title,
       description,
       locale: "pt_BR",
       siteName: "Ver-o-Preço",
       type: "website",
+      url: canonicalUrl,
+      images: [ogImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
     },
   }
 }
@@ -75,18 +101,49 @@ async function ProductDetailContent({ params }: ProductDetailPageProps) {
     ...relatedProducts.map((relatedProduct) => relatedProduct.id),
   ])
 
+  // JSON-LD do anúncio para buscadores. Sem dados do vendedor: só o produto
+  // e a oferta. O `<` é escapado para `\u003c` para o JSON não quebrar o
+  // `<script>` caso o título/descrição contenha marcação.
+  const siteUrl = getSiteUrl()
+  const canonicalUrl = `${siteUrl}/products/${product.id}`
+  const primaryImage =
+    product.images.find((image) => image.isPrimary) ?? product.images[0]
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    description: product.description,
+    image: primaryImage?.publicUrl ?? `${siteUrl}/og-image.png`,
+    url: canonicalUrl,
+    offers: {
+      "@type": "Offer",
+      price: product.price,
+      priceCurrency: "BRL",
+      availability: "https://schema.org/InStock",
+      url: canonicalUrl,
+    },
+  }
+
   return (
-    <ProductDetailView
-      product={product}
-      relatedProducts={relatedProducts}
-      favoriteProductIds={favoriteIdsResult.ok ? favoriteIdsResult.data : []}
-      isFavorite={
-        favoriteIdsResult.ok &&
-        favoriteIdsResult.data.includes(product.id)
-      }
-      isAuthenticated={Boolean(user)}
-      currentUserId={user?.id ?? null}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <ProductDetailView
+        product={product}
+        relatedProducts={relatedProducts}
+        favoriteProductIds={favoriteIdsResult.ok ? favoriteIdsResult.data : []}
+        isFavorite={
+          favoriteIdsResult.ok &&
+          favoriteIdsResult.data.includes(product.id)
+        }
+        isAuthenticated={Boolean(user)}
+        currentUserId={user?.id ?? null}
+      />
+    </>
   )
 }
 
