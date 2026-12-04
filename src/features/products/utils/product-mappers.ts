@@ -126,11 +126,7 @@ export function isProductSearchRow(value: unknown): value is ProductSearchRow {
 export type MapProductOptions = {
   referenceDate: string
   resolveImageUrl: (storagePath: string) => string
-  /**
-   * Resolve a URL pública direta do Storage para um caminho de imagem.
-   * Opcional: chamadores sem acesso ao Storage (ex.: favoritos) deixam o
-   * campo ausente e o mapper preenche `publicUrl` com `null`.
-   */
+  /** Opcional: chamadores sem acesso ao Storage (ex.: favoritos) não o passam; `publicUrl` fica `null`. */
   resolvePublicImageUrl?: (storagePath: string) => string | null
 }
 
