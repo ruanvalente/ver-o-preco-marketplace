@@ -1,13 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-/**
- * Sheets do marketplace (issue #123, critérios UX-K1–K10).
- *
- * T-K1: menu mobile do marketplace — o Sheet prende o foco enquanto aberto
- * e o devolve ao fechar. T-K2: drawer de filtros do catálogo, idem.
- * Replica o padrão de `e2e/landing/mobile-nav.spec.ts`, sem alterá-lo.
- */
-
 test.use({
   viewport: { width: 390, height: 844 },
   reducedMotion: "reduce",
@@ -44,7 +36,6 @@ test("T-K1: menu do marketplace prende o foco e o devolve ao fechar", async ({
     });
   expect(outsideHidden).toBe(true);
 
-  // O foco circula dentro do diálogo em ambas as direções.
   const focusInsideDialog = () =>
     page.evaluate(() => {
       const active = document.activeElement;
@@ -88,7 +79,6 @@ test("T-K2: filtros do catálogo prendem o foco e o devolvem ao fechar", async (
     ),
   ).toBeVisible();
 
-  // O foco circula dentro do diálogo em ambas as direções.
   const focusInsideDialog = () =>
     page.evaluate(() => {
       const active = document.activeElement;
