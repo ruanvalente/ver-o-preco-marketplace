@@ -17,8 +17,8 @@ const messages = {
 const listingRules: UploadImageRules = {
   allowedMimeTypes: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
   maxBytes: 5 * 1024 * 1024,
-  maxDimension: 16_384,
-  maxPixels: 200_000_000,
+  maxDimension: 8_192,
+  maxPixels: 64_000_000,
   messages,
 }
 
@@ -161,8 +161,8 @@ describe("validateUploadImage — structure and dimensions", () => {
   it("rejects zero, oversized and excessive-pixel dimensions", async () => {
     const cases = [
       buildPng({ width: 0, height: 10 }),
-      buildPng({ width: 16_385, height: 10 }),
-      buildPng({ width: 16_000, height: 13_000 }),
+      buildPng({ width: 8_193, height: 10 }),
+      buildPng({ width: 8_000, height: 8_001 }),
     ]
 
     for (const bytes of cases) {
@@ -175,6 +175,17 @@ describe("validateUploadImage — structure and dimensions", () => {
         byteLength: bytes.length,
       })
     }
+  })
+
+  it("accepts a high-resolution phone photo within the new limits", async () => {
+    const bytes = buildPng({ width: 8_000, height: 6_000 })
+
+    expect(
+      await validateUploadImage(blobFrom(bytes, "image/png"), listingRules),
+    ).toMatchObject({
+      ok: true,
+      data: { width: 8_000, height: 6_000 },
+    })
   })
 
   it("returns canonical data for a valid image", async () => {

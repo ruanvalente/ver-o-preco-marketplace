@@ -220,7 +220,8 @@ The database row is the source of truth.
 2. Associate images through the RPC.
 3. Publish only after images succeed.
 4. If the RPC fails, delete the draft row and return an image error. Files
-   already uploaded stay in Storage so a retry can reuse them.
+   already uploaded stay in Storage so a retry can reuse them; if no retry
+   reuses them within 24 hours, the orphan sweep removes them (see below).
 5. If publishing fails, keep the draft and return its `listingId` so the user
    can reopen it.
 
@@ -232,19 +233,52 @@ The database row is the source of truth.
    user's folder.
 4. If the RPC fails, the fields remain saved and the response includes
    `listingId` plus an image-specific message. Storage cleanup is skipped.
-5. If Storage cleanup fails after a successful edit, the error is logged and
-   the edit still succeeds; the file becomes orphaned.
+5. If Storage cleanup fails after a successful edit, it is retried up to 3
+   times (`removeListingImagePathsWithRetry`) and the edit still succeeds;
+   a file that still cannot be removed becomes a temporary orphan and is
+   picked up by the orphan sweep below.
 
 ### Delete
 
 1. Delete the `products` row (images cascade in the database).
-2. Remove the user's files from Storage.
-3. If Storage cleanup fails, the listing stays deleted and the file becomes
-   orphaned.
+2. Remove the user's files from Storage, with retry.
+3. If Storage cleanup fails after the retries, the listing stays deleted
+   and the file becomes a temporary orphan, picked up by the orphan sweep.
 
-Orphaned files do not affect correctness and can be cleaned by a future
-maintenance job. The alternative — restoring a deleted listing because a file
-removal failed — would be worse for the seller.
+### Orphan sweep
+
+Orphaned files no longer accumulate indefinitely. The maintenance routine
+in `src/features/listings/services/listing-orphan-cleanup.service.ts`
+compares every object in the `product-images` bucket with the
+`storage_path` values referenced by `product_images` and removes the
+unreferenced ones:
+
+- Files newer than the 24-hour grace period (`LISTING_ORPHAN_GRACE_HOURS`)
+  are kept, so a seller can retry a failed create/edit and reuse the
+  uploaded files, and an upload still in progress is never deleted.
+- Objects whose creation date is unknown are kept: without an age there is
+  no proof they passed the grace period.
+- External URLs (seed data) and legacy absolute paths are never treated as
+  bucket objects.
+- Removal runs in batches of 100 with retry, and stops at 1_000 deletions
+  per run so a bad run cannot empty the bucket at once.
+
+Run it from the repo, in dry-run by default:
+
+```bash
+bun run maintenance:cleanup-listing-orphans
+bun run maintenance:cleanup-listing-orphans --apply
+```
+
+The sweep needs to see the whole bucket, which a user client cannot do
+(Storage policies restrict each user to their own folder), so the script
+runs with the service-role key (`scripts/maintenance/
+cleanup-listing-orphans.ts`). It is an operator script, never a public
+route or a user Server Action.
+
+Orphaned files do not affect correctness. The alternative — restoring a
+deleted listing because a file removal failed — would be worse for the
+seller.
 
 ## 10. Storage
 
@@ -252,6 +286,16 @@ removal failed — would be worse for the seller.
 bucket: product-images
 path:   <auth.uid()>/<timestamp>-<random>.<ext>
 ```
+
+- The application also caps dimensions at 8_192 px per side and 64_000_000
+  pixels (`LISTING_IMAGE_MAX_DIMENSION`, `LISTING_IMAGE_MAX_PIXELS` in
+  `src/features/listings/constants.ts`). 8_192 covers the widest side of
+  current phone sensors and 64 M pixels covers 50 MP photos, while the 5 MB
+  file cap is what actually bounds the bytes read into memory during
+  validation — the validator reads the whole file (`arrayBuffer`), which is
+  acceptable with that cap, and only the header is inspected for dimensions
+  (no pixel decoding). The catalog never renders wider than ~1_200 px, so
+  anything above these limits is downscaled before it is useful.
 
 - The bucket is public for reads because the catalog is public.
 - `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
@@ -313,9 +357,8 @@ Run with `bun run test`.
 ## 14. Known Limitations
 
 - No "mark as sold" action yet.
-- No scheduled cleanup for orphaned Storage files.
 - The listing form uploads images before the listing exists; a user who
-  abandons the form after uploading leaves files in Storage until the
-  maintenance job exists.
+  abandons the form after uploading leaves files in Storage until the next
+  orphan sweep (24-hour grace period).
 - Moderation (`removed` status) is not implemented; the listings page hides
   `removed` rows.
