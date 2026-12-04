@@ -151,7 +151,7 @@ describe("POST /api/uploads/listings", () => {
     expect(response.status).toBe(200)
     expect(body.ok).toBe(true)
     // The Storage write must not go through the user-scoped client: after
-    // migration 0023 that client has no INSERT/UPDATE policy on
+    // migration 0024 that client has no INSERT/UPDATE policy on
     // `product-images`, so a write through it would be denied.
     expect(mocks.getServiceRoleClient).toHaveBeenCalledTimes(1)
     expect(mocks.serviceFrom).toHaveBeenCalledWith("product-images")

@@ -47,7 +47,7 @@ type UploadListingImageInput = {
  * Validates and stores one listing image.
  *
  * The Storage write happens with the service-role client, after the
- * server-side validation above. Migration 0023 removed the authenticated
+ * server-side validation above. Migration 0024 removed the authenticated
  * INSERT/UPDATE policies for `product-images`, so a direct Storage write
  * with the user-scoped client is denied: the route is the only write path
  * and every written byte was validated first. Identity and path still

@@ -33,7 +33,7 @@ which the route calls after validation.
   (`src/lib/supabase/service-role.ts`), after validation. Session
   resolution, identity and path derivation still use the user-scoped SSR
   client and `auth.uid()`; only the Storage write uses the service role.
-- Migration 0023 removes the authenticated INSERT and UPDATE policies for
+- Migration 0024 removes the authenticated INSERT and UPDATE policies for
   `product-images` from migration 0016. With RLS enabled and no granting
   policy, direct writes with the user-scoped client are denied, so the
   route is the only write path. No `service_role` policy is created: the

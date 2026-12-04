@@ -161,7 +161,7 @@ and labels with the repo owner before creating anything.
   comes from the server-side session (`auth.uid()`). Client-side checks remain
   UX only. No migration, bucket or policy changed; legacy direct Storage
   uploads remain possible (A9). For `product-images`, the bypass was closed
-  later by #129 (migration 0023): direct INSERT/UPDATE writes are denied and
+  later by #129 (migration 0024): direct INSERT/UPDATE writes are denied and
   the listings route writes with the service-role client.
 - Observability: rejeições logam
   `console.warn("[uploads] rejected", { flow, code, byteLength })`; falhas 5xx
