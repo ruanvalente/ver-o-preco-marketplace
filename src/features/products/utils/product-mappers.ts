@@ -126,6 +126,8 @@ export function isProductSearchRow(value: unknown): value is ProductSearchRow {
 export type MapProductOptions = {
   referenceDate: string
   resolveImageUrl: (storagePath: string) => string
+  /** Opcional: chamadores sem acesso ao Storage (ex.: favoritos) não o passam; `publicUrl` fica `null`. */
+  resolvePublicImageUrl?: (storagePath: string) => string | null
 }
 
 function firstRelation<T>(value: T | T[] | null): T | null {
@@ -158,26 +160,27 @@ export function formatProductLocation(
 function toProductImage(
   row: ProductImageRow,
   fallbackAlt: string,
-  resolveImageUrl: MapProductOptions["resolveImageUrl"],
+  options: MapProductOptions,
 ): ProductImage {
   return {
     id: row.id,
-    url: resolveImageUrl(row.storage_path),
+    url: options.resolveImageUrl(row.storage_path),
     alt: row.alt_text?.trim() || fallbackAlt,
     sortOrder: row.sort_order,
     isPrimary: row.is_primary,
+    publicUrl: options.resolvePublicImageUrl?.(row.storage_path) ?? null,
   }
 }
 
 function mapImages(
   rows: ProductImageRow[] | null,
   fallbackAlt: string,
-  resolveImageUrl: MapProductOptions["resolveImageUrl"],
+  options: MapProductOptions,
 ): ProductImage[] {
   return (rows ?? [])
     .slice()
     .sort((a, b) => a.sort_order - b.sort_order)
-    .map((row) => toProductImage(row, fallbackAlt, resolveImageUrl))
+    .map((row) => toProductImage(row, fallbackAlt, options))
 }
 
 function pickPrimaryImage(images: ProductImage[]): ProductImage | null {
@@ -217,7 +220,7 @@ export function mapProductSummary(
   row: ProductRow,
   options: MapProductOptions,
 ): ProductSummary {
-  const images = mapImages(row.images, row.title, options.resolveImageUrl)
+  const images = mapImages(row.images, row.title, options)
 
   return {
     id: row.id,
@@ -283,7 +286,7 @@ export function mapProductDetail(
   row: ProductRow,
   options: MapProductOptions,
 ): ProductDetail {
-  const images = mapImages(row.images, row.title, options.resolveImageUrl)
+  const images = mapImages(row.images, row.title, options)
 
   return {
     ...mapProductSummary(row, options),
