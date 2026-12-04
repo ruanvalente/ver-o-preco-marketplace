@@ -187,13 +187,14 @@ product_images
 └── created_at
 ```
 
-Images live in the public `product-images` bucket. `0016_product_images_bucket_limits.sql`
-hardens the bucket with `file_size_limit = 5242880` (5 MB) and
+Images live in the private `product-images` bucket.
+`0016_product_images_bucket_limits.sql` configures
+`file_size_limit = 5242880` (5 MB) and
 `allowed_mime_types = ['image/jpeg','image/jpg','image/png','image/webp']`.
-INSERT/UPDATE policies require the seller's own top-level folder
-(`<auth.uid()>/...`) and an allowed image extension; SELECT remains public for
-catalog reads, and DELETE stays owner-folder scoped for legacy cleanup. A
-partial unique index guarantees at most one primary image per product.
+Migration 0025 allows downloads of images linked to active listings by
+their owning sellers. Owners can also download and remove files from their
+folders. Migration 0024 reserves uploads for the validated application route.
+A partial unique index guarantees at most one primary image per product.
 
 Image sets are replaced through `replace_product_images(UUID, JSONB)` from
 `migrations/0004_listing_images.sql`. The function runs as
@@ -268,7 +269,9 @@ chat-images
 
 ### Product Images
 
-Used by public listings.
+The application downloads files through `GET /api/listing-images` with the
+caller's session, so each application request can evaluate the Storage RLS
+policies. See [ADR-0013](../adr/0013-protect-listing-image-reads.md).
 
 ### Avatars
 

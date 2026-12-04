@@ -9,12 +9,10 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   from: vi.fn(),
   upload: vi.fn(),
-  getPublicUrl: vi.fn(),
   rpc: vi.fn(),
   getServiceRoleClient: vi.fn(),
   serviceFrom: vi.fn(),
   serviceUpload: vi.fn(),
-  serviceGetPublicUrl: vi.fn(),
 }))
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -29,7 +27,6 @@ import { POST } from "@/app/api/uploads/listings/route"
 
 const userId = "22222222-2222-4222-8222-222222222222"
 const storagePath = `${userId}/1700000000000-33333333-3333-4333-8333-333333333333.png`
-const publicUrl = `https://cdn.example.com/${storagePath}`
 const url = "http://localhost/api/uploads/listings"
 
 const fakeClient = {
@@ -95,19 +92,15 @@ describe("POST /api/uploads/listings", () => {
     })
     mocks.from.mockReturnValue({
       upload: mocks.upload,
-      getPublicUrl: mocks.getPublicUrl,
     })
     mocks.serviceFrom.mockReturnValue({
       upload: mocks.serviceUpload,
-      getPublicUrl: mocks.serviceGetPublicUrl,
     })
     mocks.upload.mockResolvedValue({ data: { path: storagePath }, error: null })
-    mocks.getPublicUrl.mockReturnValue({ data: { publicUrl } })
     mocks.serviceUpload.mockResolvedValue({
       data: { path: storagePath },
       error: null,
     })
-    mocks.serviceGetPublicUrl.mockReturnValue({ data: { publicUrl } })
   })
 
   it("validates and stores a valid image once with server-derived path and type", async () => {
@@ -123,7 +116,6 @@ describe("POST /api/uploads/listings", () => {
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(body.ok).toBe(true)
-    expect(body.data?.url).toBe(publicUrl)
     expect(body.data?.storagePath).toBe(mocks.serviceUpload.mock.calls[0][0])
 
     expect(mocks.serviceUpload).toHaveBeenCalledTimes(1)
@@ -132,6 +124,7 @@ describe("POST /api/uploads/listings", () => {
     expect(path).toMatch(
       new RegExp(`^${userId}/\\d+-[0-9a-f-]{36}\\.png$`),
     )
+    expect(body.data?.url).toBe(`/api/listing-images?path=${encodeURIComponent(path)}`)
     expect(uploadedBytes).toBeInstanceOf(Uint8Array)
     expect(Array.from(uploadedBytes as Uint8Array)).toEqual(Array.from(bytes))
     expect(options).toEqual({
@@ -139,7 +132,6 @@ describe("POST /api/uploads/listings", () => {
       contentType: "image/png",
       upsert: false,
     })
-    expect(mocks.serviceGetPublicUrl).toHaveBeenCalledWith(path)
   })
 
   it("writes through the service-role client, never the user-scoped client", async () => {

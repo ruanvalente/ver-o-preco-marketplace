@@ -30,7 +30,7 @@ if (supabaseImageHostname) {
   remotePatterns.push({
     protocol: "https",
     hostname: supabaseImageHostname,
-    pathname: "/storage/v1/object/public/**",
+    pathname: "/storage/v1/object/public/avatars/**",
   });
 }
 
@@ -43,6 +43,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
+    localPatterns: [{ pathname: "/products/*.png", search: "" }],
     remotePatterns,
   },
   turbopack: {

@@ -4,6 +4,7 @@ import Image from "next/image"
 import { ImageOff } from "lucide-react"
 import { useState } from "react"
 
+import { LISTING_IMAGE_ROUTE } from "@/features/listings/utils/listing-image-url"
 import { cn } from "@/lib/utils"
 
 type ProductImageProps = {
@@ -11,6 +12,7 @@ type ProductImageProps = {
   alt: string
   sizes: string
   priority?: boolean
+  unoptimized?: boolean
   className?: string
   fallbackVariant?: "default" | "compact"
 }
@@ -27,6 +29,7 @@ export function ProductImage({
   alt,
   sizes,
   priority = false,
+  unoptimized = false,
   className,
   fallbackVariant = "default",
 }: ProductImageProps) {
@@ -61,6 +64,7 @@ export function ProductImage({
       fill
       sizes={sizes}
       priority={priority}
+      unoptimized={unoptimized || src.startsWith(`${LISTING_IMAGE_ROUTE}?`)}
       className={className}
       onError={() => setFailedSrc(src)}
     />

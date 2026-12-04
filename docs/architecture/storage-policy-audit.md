@@ -5,6 +5,10 @@ Scope: audit of the three Supabase Storage buckets used by the application
 migrations and current application code. Initial audit date: 2026-11-30;
 reconciled for issue #102 on 2026-12-01 and for issue #101 on 2026-12-02.
 
+Issue #147 adds migration 0025 and changes the product-images read boundary.
+See the [2026-12-04 follow-up](#follow-up-for-issue-147) for the current
+read policy.
+
 **Verdict: `product-images` hardening implementado por migration versionada.**
 Policies were introduced in `0003_products.sql`, `0006_profile_avatars.sql` and
 `0007_chat.sql`; `0010_chat_signed_url_authorization.sql` is a signed-URL
@@ -28,7 +32,7 @@ the security boundary. Since #101, new uploads also pass a server-side pipeline
 bytes, real signature and dimensions before the Storage write; the route
 handlers in `src/app/api/uploads/` derive the path from `auth.uid()`.
 
-## 2. `product-images` — public bucket
+## 2. `product-images` — original public bucket
 
 Bucket declaration: `migrations/0003_products.sql:231-233` (initial, public, sem
 limites de bucket) e `migrations/0016_product_images_bucket_limits.sql`
@@ -122,3 +126,13 @@ policy and does not change Storage policies.
   policies atuais e são follow-up separado.
 - See `docs/architecture/observability.md` for the reconciled #102/#101 specs;
   do not create issues here.
+
+## Follow-up for issue #147
+
+Migration `0025_make_product_images_private.sql` sets `product-images` to
+private and scopes SELECT to specific Storage operations. Active listings
+can expose images from their own seller's folder. An authenticated owner
+can read, validate and clean up files in their own folder. The application
+uses the user-scoped client in `GET /api/listing-images` and sends private,
+uncacheable image responses. The migration retains the direct-write
+restrictions from 0024. See [ADR-0013](../adr/0013-protect-listing-image-reads.md).

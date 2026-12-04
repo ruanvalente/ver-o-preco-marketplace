@@ -1,8 +1,8 @@
-import Image from "next/image"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 
 import type { ChatProductContext } from "../types/chat.types"
+import { ProductImage } from "@/features/products/components/product-image"
 import { formatPrice } from "@/features/products/utils/format"
 
 export function ProductContext({ product }: { product: ChatProductContext }) {
@@ -13,12 +13,12 @@ export function ProductContext({ product }: { product: ChatProductContext }) {
     >
       <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-background text-xs text-muted-foreground">
         {product.imageUrl ? (
-          <Image
+          <ProductImage
             src={product.imageUrl}
             alt=""
-            fill
             sizes="48px"
             unoptimized
+            fallbackVariant="compact"
             className="object-cover"
           />
         ) : (

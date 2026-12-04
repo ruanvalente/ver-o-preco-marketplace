@@ -13,6 +13,7 @@
     "maintenance:cleanup-listing-orphans": "bun scripts/maintenance/cleanup-listing-orphans.ts",
     "test:watch": "vitest",
     "test:e2e": "bash scripts/e2e/run.sh",
+    "test:e2e:live": "bun x playwright test --config=playwright.live.config.ts",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
