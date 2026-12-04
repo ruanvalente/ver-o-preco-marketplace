@@ -73,11 +73,14 @@ Após o provisionamento, a CI também executa a matriz SQL diretamente no
 contêiner PostgreSQL local, antes do Playwright (que a repete no modo
 `E2E_SUPABASE_EXTERNAL=1`). A transação do INSERT `service_role` é revertida.
 
-Como `realtime.messages` já tem RLS habilitado e a CLI não pode alterar essa
-tabela gerenciada, o CI define `E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1`.
-O harness remove somente o `ALTER TABLE` redundante da cópia descartável de
-`0007_chat.sql`; as migrations versionadas e a execução local permanecem
-inalteradas, assim como as políticas de autorização Realtime.
+`realtime.messages` já tem RLS habilitado pela própria extensão, e o
+`postgres` não pode alterar essa tabela gerenciada (dono
+`supabase_realtime_admin`), então o `ALTER TABLE ... ENABLE ROW LEVEL
+SECURITY` redundante foi removido de `migrations/0007_chat.sql` (issue
+#144, ADR-0012). As migrations são copiadas verbatim para o workspace
+efêmero, sem nenhum strip, e o guarda SQL de live-policies prova que o
+RLS está habilitado lendo o catálogo (`relrowsecurity`), em vez de
+tentar ativá-lo.
 
 ## Segurança e isolamento
 
