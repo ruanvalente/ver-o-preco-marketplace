@@ -113,8 +113,6 @@ jobs:
         run: bun run test:e2e:infra
 
       - name: Provision ephemeral Supabase
-        env:
-          E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE: "1"
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM
@@ -159,13 +157,15 @@ jobs:
         run: bash scripts/e2e/supabase.sh stop
 
   # Issue #117 (A4): live RLS and Storage policy tests. This job provisions
-  # the same ephemeral local Supabase stack, but with the migrations
-  # INTACT — E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE is deliberately not
-  # set, so the realtime RLS statement from migration 0007_chat.sql is
-  # applied exactly as it runs in production. The SQL guard
+  # the same ephemeral local Supabase stack with the migrations copied
+  # verbatim — there is no realtime RLS strip anymore (issue #144, ADR-0012:
+  # the redundant ALTER TABLE on realtime.messages was removed from
+  # migration 0007_chat.sql because RLS is already enabled on that table
+  # by the realtime extension). The SQL guard
   # (scripts/e2e/live-policies.sql) and e2e/live-policies.spec.ts then
-  # prove the Storage bucket policies and the realtime RLS policies live.
-  # Removing or weakening any of those policies fails this job.
+  # prove the Storage bucket policies and the realtime RLS policies live
+  # by reading the catalog. Removing or weakening any of those policies
+  # fails this job.
   live-policies:
     name: Live policies (Storage + realtime RLS)
     needs: ci
@@ -225,10 +225,17 @@ jobs:
           echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
 
-      - name: Verify migrations are intact (realtime RLS not stripped)
+      - name: Verify migrations are intact (redundant realtime RLS enable absent)
         run: |
-          grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
-            .e2e/supabase/supabase/migrations/0007_chat.sql
+          # Issue #144 / ADR-0012: the redundant ALTER TABLE on
+          # realtime.messages was removed from 0007_chat.sql (RLS is already
+          # enabled by the realtime extension). The copy must not contain it;
+          # the SQL guard proves RLS is enabled by reading the catalog.
+          if grep -Fq 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+            .e2e/supabase/supabase/migrations/0007_chat.sql; then
+            echo "Redundant realtime RLS enable is back in 0007_chat.sql (see ADR-0012)." >&2
+            exit 1
+          fi
 
       - name: Verify E2E environment
         run: |
