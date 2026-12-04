@@ -41,11 +41,7 @@ function createMapperOptions(): MapProductOptions {
   return {
     referenceDate: new Date().toISOString(),
     resolveImageUrl: getListingImageUrl,
-    // URL pública direta do Storage, para `og:image` de crawlers. Só
-    // caminhos relativos de Storage resolvem; URLs/absolutas já utilizadas
-    // como `url` não têm equivalente público e retornam `null`. A rota
-    // session-aware `/api/listing-images` nunca é usada aqui: ela responde
-    // `Cache-Control: private, no-store` e exige sessão.
+    // Só caminhos relativos de Storage têm URL pública direta.
     resolvePublicImageUrl: (storagePath: string) => {
       if (
         !storagePath ||
