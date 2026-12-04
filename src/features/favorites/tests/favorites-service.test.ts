@@ -38,22 +38,44 @@ import { getFavoriteProductIds } from "../services/favorites.service"
 
 const firstId = "11111111-1111-4111-8111-111111111111"
 const secondId = "22222222-2222-4222-8222-222222222222"
+const thirdId = "33333333-3333-4333-8333-333333333333"
+
+type FavoriteRow = { product_id: string; user_id: string }
 
 type QueryMock = {
+  data: FavoriteRow[]
+  error: null
   select: ReturnType<typeof vi.fn>
+  eq: ReturnType<typeof vi.fn>
   in: ReturnType<typeof vi.fn>
 }
 
 function createQuery(): QueryMock {
+  const filters: Record<string, unknown> = {}
   const query = {
-    data: [{ product_id: firstId }],
+    data: [{ product_id: firstId, user_id: firstId }],
     error: null,
     select: vi.fn(),
+    eq: vi.fn(),
     in: vi.fn(),
   } as QueryMock
 
   query.select.mockReturnValue(query)
-  query.in.mockReturnValue(query)
+  query.eq.mockImplementation((column: string, value: unknown) => {
+    filters[column] = value
+    return query
+  })
+  // The fake database applies the filters sent in the query, including the
+  // explicit user_id filter. Rows from another user are only in `data`
+  // because the test simulates RLS failing to hide them.
+  query.in.mockImplementation((column: string, values: unknown[]) => ({
+    data: query.data.filter(
+      (row) =>
+        (filters.user_id === undefined || row.user_id === filters.user_id) &&
+        values.includes(row[column as keyof FavoriteRow]),
+    ),
+    error: null,
+  }))
 
   return query
 }
@@ -78,7 +100,29 @@ describe("getFavoriteProductIds", () => {
     expect(second).toEqual(first)
     expect(fromMock).toHaveBeenCalledTimes(1)
     expect(query.select).toHaveBeenCalledWith("product_id")
+    expect(query.eq).toHaveBeenCalledWith("user_id", firstId)
     expect(query.in).toHaveBeenCalledWith("product_id", [firstId, secondId])
+  })
+
+  it("filtra explicitamente pelo usuário da sessão", async () => {
+    await getFavoriteProductIds([secondId])
+
+    expect(query.eq).toHaveBeenCalledWith("user_id", firstId)
+    expect(query.in).toHaveBeenCalledWith("product_id", [secondId])
+  })
+
+  it("não retorna favoritos de outro usuário mesmo com a RLS falhando", async () => {
+    // Simula a RLS falhando: o banco devolveria também o favorito de outro
+    // usuário. O filtro explícito por user_id é o que impede o vazamento.
+    query.data = [
+      { product_id: firstId, user_id: firstId },
+      { product_id: thirdId, user_id: secondId },
+    ]
+
+    await expect(
+      getFavoriteProductIds([firstId, thirdId]),
+    ).resolves.toEqual({ ok: true, data: [firstId] })
+    expect(query.eq).toHaveBeenCalledWith("user_id", firstId)
   })
 
   it("descarta IDs inválidos e repetidos", async () => {

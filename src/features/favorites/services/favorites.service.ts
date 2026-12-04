@@ -119,7 +119,10 @@ const fetchFavoriteProductIds = cache(
       const supabase = await createClient()
       // Public catalog pages also render for visitors. The favorites table
       // intentionally has no anon privileges, so avoid querying it without a
-      // verified session; RLS remains the authority for authenticated reads.
+      // verified session. RLS remains the primary layer for authenticated
+      // reads; the query below also filters explicitly by the session
+      // user's id, so a broken RLS policy alone cannot leak another
+      // user's favorites.
       const { data: { user }, error: authError } = await supabase.auth.getUser()
       if (authError || !user) {
         return { ok: true, data: [] }
@@ -127,6 +130,7 @@ const fetchFavoriteProductIds = cache(
       const { data, error } = await supabase
         .from("favorites")
         .select("product_id")
+        .eq("user_id", user.id)
         .in("product_id", productIds)
 
       if (error) {
@@ -146,9 +150,12 @@ const fetchFavoriteProductIds = cache(
 /**
  * Busca os favoritos do usuário para um conjunto de produtos em uma consulta.
  *
- * O resultado é deduplicado por request (`cache()`), não entre requisições: a
- * política RLS continua sendo a única fonte de autorização e a sessão nunca é
- * compartilhada entre usuários.
+ * O resultado é deduplicado por request (`cache()`), não entre requisições.
+ * A consulta filtra explicitamente por `user_id` da sessão, como defesa em
+ * profundidade: mesmo que a política RLS falhe ou seja alterada por engano,
+ * o serviço só pede os favoritos do usuário autenticado. A RLS continua
+ * sendo a camada principal de autorização e a sessão nunca é compartilhada
+ * entre usuários.
  */
 export function getFavoriteProductIds(
   productIds: string[],
