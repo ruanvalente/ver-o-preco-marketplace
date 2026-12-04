@@ -36,9 +36,29 @@ function failure<T>(context: string, error: unknown): ServiceResult<T> {
 }
 
 function createMapperOptions(): MapProductOptions {
+  const supabase = getPublicSupabaseClient()
+
   return {
     referenceDate: new Date().toISOString(),
     resolveImageUrl: getListingImageUrl,
+    // URL pública direta do Storage, para `og:image` de crawlers. Só
+    // caminhos relativos de Storage resolvem; URLs/absolutas já utilizadas
+    // como `url` não têm equivalente público e retornam `null`. A rota
+    // session-aware `/api/listing-images` nunca é usada aqui: ela responde
+    // `Cache-Control: private, no-store` e exige sessão.
+    resolvePublicImageUrl: (storagePath: string) => {
+      if (
+        !storagePath ||
+        storagePath.startsWith("/") ||
+        /^https?:\/\//i.test(storagePath)
+      ) {
+        return null
+      }
+
+      return supabase.storage
+        .from("product-images")
+        .getPublicUrl(storagePath).data.publicUrl
+    },
   }
 }
 
