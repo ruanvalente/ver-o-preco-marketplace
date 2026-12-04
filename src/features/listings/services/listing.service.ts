@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/server";
 
-import { LISTING_IMAGE_BUCKET } from "../constants";
+import { LISTING_IMAGE_BUCKET } from "../constants"
+import { removeListingImagePathsWithRetry } from "./listing-orphan-cleanup.service";
 import { isListingId } from "../schemas/listing.schemas";
 import type {
   Listing,
@@ -443,7 +444,10 @@ type CreateListingParams = {
  * Criar como rascunho evita que o catálogo público encontre um anúncio sem
  * imagens enquanto o upload/associação ainda está em andamento. Se a associação
  * falhar, a linha é removida; os arquivos já enviados permanecem no Storage
- * para que uma nova tentativa possa reaproveitá-los.
+ * para que uma nova tentativa possa reaproveitá-los. Eles não ficam órfãos
+ * para sempre: a varredura de órfãos (`listing-orphan-cleanup.service.ts`,
+ * período de carência de 24 h) remove os que ninguém referenciar depois
+ * desse prazo.
  */
 export async function createListing({
   userId,
@@ -610,12 +614,17 @@ export async function updateListing({
     }
 
     if (removedPaths.length > 0) {
-      const { error: removeError } = await supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .remove(removedPaths);
+      const removal = await removeListingImagePathsWithRetry(
+        (paths) =>
+          supabase.storage.from(LISTING_IMAGE_BUCKET).remove(paths),
+        removedPaths,
+      )
 
-      if (removeError) {
-        console.error("[listings] updateListing storage cleanup", removeError);
+      if (removal.failed.length > 0) {
+        console.error(
+          "[listings] updateListing storage cleanup failed after retry; files left for the orphan sweep",
+          removal.failed,
+        )
       }
     }
 
@@ -715,8 +724,11 @@ export async function pauseListing(
  * Exclui o anúncio e seus arquivos no Storage.
  *
  * A linha do banco é removida primeiro (com cascade das imagens). Se a limpeza
- * do Storage falhar, o anúncio continua excluído e o arquivo fica órfão; o
- * comportamento está documentado em `docs/architecture/listings.md`.
+ * do Storage falhar mesmo após as tentativas, o anúncio continua excluído e
+ * o arquivo fica órfão temporariamente: a varredura de órfãos
+ * (`listing-orphan-cleanup.service.ts`) o remove depois do período de
+ * carência. O comportamento está documentado em
+ * `docs/architecture/listings.md`.
  */
 export async function deleteListing(
   userId: string,
@@ -750,12 +762,17 @@ export async function deleteListing(
     }
 
     if (storagePaths.length > 0) {
-      const { error: removeError } = await supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .remove(storagePaths);
+      const removal = await removeListingImagePathsWithRetry(
+        (paths) =>
+          supabase.storage.from(LISTING_IMAGE_BUCKET).remove(paths),
+        storagePaths,
+      )
 
-      if (removeError) {
-        console.error("[listings] deleteListing storage cleanup", removeError);
+      if (removal.failed.length > 0) {
+        console.error(
+          "[listings] deleteListing storage cleanup failed after retry; files left for the orphan sweep",
+          removal.failed,
+        )
       }
     }
 
