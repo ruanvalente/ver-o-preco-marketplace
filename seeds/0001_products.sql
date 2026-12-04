@@ -3,8 +3,9 @@
 -- This is NOT a schema migration. It is safe to run multiple times and is meant
 -- for local development or a demo environment.
 --
--- It requires at least one row in `public.profiles` (created automatically when
--- a user signs up). Demo listings are attached to the oldest profile.
+-- It creates its own dedicated demo seller (demo@example.test) so demo
+-- listings never belong to a real user. It works in a clean local
+-- environment with no profiles at all and is safe to run multiple times.
 --
 -- Apply with:
 --   psql "$DATABASE_URL" -f seeds/0001_products.sql
@@ -26,20 +27,44 @@ SET name = EXCLUDED.name,
 
 DO $$
 DECLARE
-  v_seller UUID;
+  -- Deterministic id for the dedicated demo seller, so re-runs of this seed
+  -- always attach the listings to the same user. Same derivation pattern as
+  -- scripts/e2e/seed.sql. The demo user never signs in: its password is a
+  -- fresh random value on every run (see below), never recorded anywhere,
+  -- so no credential from this repo can authenticate it.
+  v_seller UUID := ('00000000-' || substr(md5('ver-o-preco:demo-seller'), 1, 4) || '-4000-8000-' || substr(md5('ver-o-preco:demo-seller'), 5, 12))::uuid;
   v_category UUID;
   v_product UUID;
 BEGIN
-  SELECT id INTO v_seller
-  FROM public.profiles
-  ORDER BY created_at
-  LIMIT 1;
+  -- Dedicated demo seller created by this seed (idempotent). Mirrors the
+  -- shape created by the Auth API / scripts/e2e/seed.sql, except the
+  -- password: a fresh random value per run, never recorded, so the account
+  -- cannot be authenticated with any credential known from this repo.
+  INSERT INTO auth.users (
+    id, aud, role, email, encrypted_password, email_confirmed_at,
+    instance_id, confirmation_token, recovery_token, email_change_token_new,
+    email_change, created_at, updated_at, last_sign_in_at,
+    raw_app_meta_data, raw_user_meta_data
+  )
+  VALUES (
+    v_seller, 'authenticated', 'authenticated', 'demo@example.test',
+    crypt(gen_random_uuid()::text, gen_salt('bf')), now(),
+    '00000000-0000-0000-0000-000000000000', '', '', '', '',
+    now(), now(), NULL,
+    jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
+    jsonb_build_object('sub', v_seller::text, 'email', 'demo@example.test', 'email_verified', true, 'phone_verified', false, 'display_name', 'Ver-o-Preço Demo', 'municipality', 'Belém')
+  )
+  -- No conflict target: if demo@example.test already exists under a
+  -- different id, the insert is skipped instead of failing on the unique
+  -- email constraint and aborting the block.
+  ON CONFLICT DO NOTHING;
 
-  IF v_seller IS NULL THEN
-    RAISE NOTICE
-      'Skipping demo products: create an account first so a profile exists.';
-    RETURN;
-  END IF;
+  -- The auth trigger (migrations/0009_profile_auth_sync.sql) creates the
+  -- profile from raw_user_meta_data on insert; insert explicitly as well so
+  -- the seed works even if the trigger is absent.
+  INSERT INTO public.profiles (id, display_name, location)
+  VALUES (v_seller, 'Ver-o-Preço Demo', 'Belém')
+  ON CONFLICT (id) DO NOTHING;
 
   -- iPhone 15 Pro
   IF NOT EXISTS (
