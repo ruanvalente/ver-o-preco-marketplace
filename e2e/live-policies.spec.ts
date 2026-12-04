@@ -59,8 +59,23 @@ function namespace(parallelIndex: number) {
 // Reads the ephemeral stack's service-role key: from the environment when
 // a developer exported it, otherwise from `supabase status` against the
 // workspace provisioned by scripts/e2e/supabase.sh.
+//
+// The CLI's `status -o env` output changed with the publishable/secret
+// key format (CLI 2.45+): recent versions emit the new names
+// PUBLISHABLE_KEY / SECRET_KEY (values `sb_publishable_...` /
+// `sb_secret_...`) and may stop emitting the legacy SERVICE_ROLE_KEY
+// line the old regex required — run #133 failed exactly there
+// ("supabase status did not report a SERVICE_ROLE_KEY."). A secret key
+// substitutes the service-role key anywhere it was used (Supabase docs:
+// "you can substitute the sb_publishable_… and sb_secret_… values
+// anywhere you used the anon and service_role keys respectively"), so
+// accept both names, preferring the legacy one. The line format also
+// varies by CLI version (with or without the `export` prefix, quoted or
+// not), so parse every `NAME=value` line instead of matching one exact
+// spelling.
 function serviceRoleKey(): string {
-  const fromEnv = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const fromEnv =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SECRET_KEY;
   if (fromEnv) return fromEnv;
   const workspace =
     process.env.E2E_WORKSPACE ??
@@ -78,11 +93,18 @@ function serviceRoleKey(): string {
       "Live-policy E2E requires the ephemeral Supabase stack (scripts/e2e/supabase.sh setup) to read its service-role key.",
     );
   }
-  const match = status.match(/^export SERVICE_ROLE_KEY="([^"]+)"$/m);
-  if (!match) {
-    throw new Error("supabase status did not report a SERVICE_ROLE_KEY.");
+  const values = new Map<string, string>();
+  for (const line of status.split("\n")) {
+    const match = line.match(/^(?:export\s+)?([A-Z_]+)\s*=\s*"?([^"\s]+)"?\s*$/);
+    if (match) values.set(match[1], match[2]);
   }
-  return match[1];
+  const key = values.get("SERVICE_ROLE_KEY") ?? values.get("SECRET_KEY");
+  if (!key) {
+    throw new Error(
+      "supabase status did not report a SERVICE_ROLE_KEY or SECRET_KEY.",
+    );
+  }
+  return key;
 }
 
 type Session = { token: string; userId: string };
