@@ -14,6 +14,12 @@ if (isRealE2E) {
 
 export default defineConfig({
   testDir: "./e2e",
+  // live-policies.spec.ts needs the migrations intact (realtime RLS not
+  // stripped) and runs only from playwright.live.config.ts, in the
+  // `live-policies` CI job. Keep it out of the default E2E run, whose
+  // ephemeral stack is provisioned with the realtime RLS statement
+  // stripped (E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1).
+  testIgnore: "live-policies.spec.ts",
   workers: 4,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
