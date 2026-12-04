@@ -231,7 +231,10 @@ jobs:
           # realtime.messages was removed from 0007_chat.sql (RLS is already
           # enabled by the realtime extension). The copy must not contain it;
           # the SQL guard proves RLS is enabled by reading the catalog.
-          if grep -Fq 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+          # Use -x (whole-line match) like scripts/e2e/supabase.test.sh:
+          # the explanatory comment left by #144 in 0007 quotes the
+          # statement text, so a substring grep would false-positive on it.
+          if grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
             .e2e/supabase/supabase/migrations/0007_chat.sql; then
             echo "Redundant realtime RLS enable is back in 0007_chat.sql (see ADR-0012)." >&2
             exit 1
