@@ -13,8 +13,7 @@ describe("MobileProductFilters accessibility", () => {
 
     const trigger = screen.getByRole("button", { name: "Filtros" })
 
-    // min-h-11 = 44px; o tamanho padrão do Button é h-9 = 36px e o E2E
-    // T-K2 exige altura >= 44px. min-height prevalece sobre height no CSS.
+    // O Button padrão é h-9 (36px); min-h-11 garante os 44px exigidos.
     expect(trigger).toHaveClass("min-h-11")
   })
 
