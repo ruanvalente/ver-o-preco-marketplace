@@ -33,12 +33,7 @@ export type ProductImage = {
   alt: string;
   sortOrder: number;
   isPrimary: boolean;
-  /**
-   * URL pública direta do Storage (`product-images`), usável por crawlers
-   * em `og:image` — só existe para anúncios ativos (política 0020). Nula
-   * quando a imagem não tem um caminho de Storage resolvível. Nunca usar a
-   * rota session-aware `/api/listing-images` como `og:image`.
-   */
+  /** URL pública direta do Storage, para `og:image` de crawlers. Só existe para anúncios ativos (política 0020); nunca usar `/api/listing-images` (exige sessão). */
   publicUrl: string | null;
 };
 
