@@ -121,31 +121,6 @@ remove_stale_project_containers() {
   supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
   supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
 }
-prepare_ci_migration_copy() {
-  [[ "${E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE:-0}" == "1" ]] || return 0
-
-  local migration_file="$WORKSPACE/supabase/migrations/0007_chat.sql"
-  local statement="ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;"
-  local occurrences filtered_file
-
-  [ -f "$migration_file" ] || {
-    echo "Migration 0007_chat.sql ausente na cópia E2E." >&2
-    return 1
-  }
-  occurrences="$(grep -Fxc "$statement" "$migration_file" || true)"
-  [[ "$occurrences" == "1" ]] || {
-    echo "Esperava exatamente uma instrução RLS gerenciada na cópia E2E; encontrei $occurrences." >&2
-    return 1
-  }
-
-  filtered_file="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-migration.XXXXXX")"
-  register_temp_file "$filtered_file"
-  awk -v statement="$statement" '$0 != statement' "$migration_file" >"$filtered_file"
-  cat "$filtered_file" >"$migration_file"
-  rm -f -- "$filtered_file"
-  echo "Omitindo ativação redundante de RLS na cópia temporária da migration 0007_chat.sql."
-}
-
 case "${1:-}" in
   redact)
     redact_diagnostics
@@ -165,7 +140,6 @@ case "${1:-}" in
     mkdir -p "$WORKSPACE/supabase/migrations"
     : >"$WORKSPACE/$SENTINEL"
     cp "$ROOT"/migrations/*.sql "$WORKSPACE/supabase/migrations/"
-    prepare_ci_migration_copy
     : > "$WORKSPACE/supabase/seed.sql"
     for index in 0 1 2 3; do
       sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
