@@ -5,11 +5,10 @@ import { randomUUID } from "node:crypto";
 // Live Storage and realtime RLS tests for issue #117.
 //
 // These tests run against the ephemeral local Supabase stack provisioned
-// by scripts/e2e/supabase.sh with the migrations INTACT — never with
-// E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1, which strips the realtime RLS
-// statement from the migration copy. They are excluded from the default
-// Playwright config (testIgnore) and run only from
-// playwright.live.config.ts, in the `live-policies` CI job.
+// by scripts/e2e/supabase.sh with the migrations copied verbatim (issue
+// #144, ADR-0012: there is no realtime RLS strip anymore). They are
+// excluded from the default Playwright config (testIgnore) and run only
+// from playwright.live.config.ts, in the `live-policies` CI job.
 //
 // What is covered here, and not by e2e/privileges.spec.ts (PR #113):
 // - Storage bucket policies: product-images (public read only for active

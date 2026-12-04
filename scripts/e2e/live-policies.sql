@@ -1,6 +1,6 @@
 -- Live-policy assertions for issue #117. Execute only against the
 -- disposable local E2E database as postgres, after `supabase db reset`
--- with the migrations intact (no realtime RLS strip).
+-- with the migrations copied verbatim.
 --
 -- Unlike scripts/e2e/privileges.sql, which checks table grants and RLS,
 -- this file checks the policies that only a live database can prove:
@@ -13,10 +13,11 @@ DECLARE
   expected text[];
   actual text[];
 BEGIN
-  -- Realtime RLS must be enabled on realtime.messages, exactly as the
-  -- intact migration 0007_chat.sql applies it. The E2E harness strips
-  -- this statement when E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1, so this
-  -- check only passes in the live-policies job, never in the stripped run.
+  -- Realtime RLS must be enabled on realtime.messages. The redundant
+  -- ALTER TABLE that used to enable it was removed from migration
+  -- 0007_chat.sql (issue #144, ADR-0012) because the realtime extension
+  -- already enables RLS on this table; this check proves it by reading
+  -- the catalog instead of setting it.
   IF NOT EXISTS (
     SELECT 1 FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
