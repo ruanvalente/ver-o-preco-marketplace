@@ -48,6 +48,8 @@ Registro das migrations do projeto `veropreco` (Supabase, projeto
 | 0020 | 0020_product_images_active_policy.sql | Aplicada em 03/12/2026 — policy do bucket product-images restrita a produtos ativos + dono (#116) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
 | 0021 | 0021_align_web_vital_events_0017.sql | Aplicada em 03/12/2026 — alinha policy e CHECK de `navigation_type` com o arquivo da 0017 (#132) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
 | 0022 | 0022_fix_handle_updated_at_and_profiles_rls.sql | Aplicada em 03/12/2026 — `search_path` de `handle_updated_at` e policies de `profiles` com `(select auth.uid())` (#134) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
+| 0023 | 0023_restrict_profiles_select_columns.sql | Aplicada em 03/12/2026 — SELECT em `profiles` passa a ser por coluna (só as 6 colunas públicas) para anon e authenticated (#121) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
+| 0024 | 0024_restrict_product_images_writes_to_server.sql | Aplicada em 03/12/2026 — remove as policies de INSERT e UPDATE de authenticated no bucket product-images; upload passa a ser só pela rota `POST /api/uploads/listings` (#129) | 2026-12-03 | produção (veropreco) | Agente, com autorização explícita do Ruan | Conexão MCP com escrita |
 
 ## Ajustes pontuais feitos em 03/12/2026, antes das migrations 0019–0022
 
