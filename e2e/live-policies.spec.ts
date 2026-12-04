@@ -1,6 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 
 // Live Storage and realtime RLS tests for issue #117.
 //
@@ -20,6 +22,16 @@ import { randomUUID } from "node:crypto";
 // The SQL guard in scripts/e2e/live-policies.sql asserts the same policies
 // exist with their expected definitions, so removing a policy fails the
 // job even if an API behaviour changes first.
+//
+// Product-images fixtures are uploaded with the ephemeral stack's
+// service-role key, not with the seller's JWT: migration 0024 (#129)
+// removed the authenticated INSERT/UPDATE policies for product-images,
+// so a direct Storage write is denied and POST /api/uploads/listings is
+// the only write path in production. This job has no Next.js server (see
+// playwright.live.config.ts), so the route is not available here. The key
+// is read at runtime from `supabase status` and never exported in CI
+// (scripts/e2e/supabase.test.sh forbids SERVICE_ROLE_KEY in
+// .github/workflows/ci.yml); no policy is recreated or weakened.
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -42,6 +54,35 @@ function namespace(parallelIndex: number) {
     process.env.E2E_WORKER_ID ?? "0",
     parallelIndex,
   ].join("_");
+}
+
+// Reads the ephemeral stack's service-role key: from the environment when
+// a developer exported it, otherwise from `supabase status` against the
+// workspace provisioned by scripts/e2e/supabase.sh.
+function serviceRoleKey(): string {
+  const fromEnv = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (fromEnv) return fromEnv;
+  const workspace =
+    process.env.E2E_WORKSPACE ??
+    // Playwright runs from the repo root (`bun run test:e2e:live`).
+    path.join(process.cwd(), ".e2e", "supabase");
+  let status: string;
+  try {
+    status = execFileSync(
+      "supabase",
+      ["status", "-o", "env", "--workdir", workspace],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch {
+    throw new Error(
+      "Live-policy E2E requires the ephemeral Supabase stack (scripts/e2e/supabase.sh setup) to read its service-role key.",
+    );
+  }
+  const match = status.match(/^export SERVICE_ROLE_KEY="([^"]+)"$/m);
+  if (!match) {
+    throw new Error("supabase status did not report a SERVICE_ROLE_KEY.");
+  }
+  return match[1];
 }
 
 type Session = { token: string; userId: string };
@@ -118,19 +159,17 @@ test.describe.serial("live Storage and realtime policies", () => {
     activeProductId = await createProduct("active");
     draftProductId = await createProduct("draft");
 
+    // Fixture uploads for product-images go through the service-role
+    // client (see the header comment): direct writes with the seller's
+    // JWT are denied since migration 0024 (#129).
+    const serviceRole = createClient(url, serviceRoleKey(), {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const upload = async (path: string) => {
-      const response = await request.post(
-        `${url}/storage/v1/object/product-images/${path}`,
-        {
-          headers: {
-            apikey: key,
-            Authorization: `Bearer ${seller.token}`,
-            "content-type": "image/png",
-          },
-          data: PNG_1X1,
-        },
-      );
-      expect(response.status(), `upload ${path}`).toBe(200);
+      const { error } = await serviceRole.storage
+        .from("product-images")
+        .upload(path, PNG_1X1, { contentType: "image/png", upsert: false });
+      expect(error, `upload ${path}`).toBeNull();
     };
     activeImagePath = `${seller.userId}/live-active-${testInfo.parallelIndex}.png`;
     draftImagePath = `${seller.userId}/live-draft-${testInfo.parallelIndex}.png`;
