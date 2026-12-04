@@ -287,10 +287,6 @@ bucket: product-images
 path:   <auth.uid()>/<timestamp>-<random>.<ext>
 ```
 
-- The bucket is public for reads because the catalog is public.
-- `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
-  `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
-  ['image/jpeg','image/jpg','image/png','image/webp']`.
 - The application also caps dimensions at 8_192 px per side and 64_000_000
   pixels (`LISTING_IMAGE_MAX_DIMENSION`, `LISTING_IMAGE_MAX_PIXELS` in
   `src/features/listings/constants.ts`). 8_192 covers the widest side of
@@ -300,6 +296,11 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
   acceptable with that cap, and only the header is inspected for dimensions
   (no pixel decoding). The catalog never renders wider than ~1_200 px, so
   anything above these limits is downscaled before it is useful.
+
+- The bucket is public for reads because the catalog is public.
+- `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
+  `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
+  ['image/jpeg','image/jpg','image/png','image/webp']`.
 - INSERT/UPDATE are restricted to the server: migration 0024 (`#129`)
   removed the authenticated INSERT/UPDATE policies for `product-images`, so
   direct Storage writes are denied and `POST /api/uploads/listings` is the
