@@ -257,15 +257,18 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
 - `migrations/0016_product_images_bucket_limits.sql` hardens the bucket with
   `file_size_limit = 5242880` (5 MB) and `allowed_mime_types =
   ['image/jpeg','image/jpg','image/png','image/webp']`.
-- INSERT/UPDATE are restricted to the user's top-level folder and allowed image
-  extensions (`jpg`, `jpeg`, `png`, `webp`); DELETE remains owner-folder scoped
-  so legacy objects can still be cleaned up.
+- INSERT/UPDATE are restricted to the server: migration 0024 (`#129`)
+  removed the authenticated INSERT/UPDATE policies for `product-images`, so
+  direct Storage writes are denied and `POST /api/uploads/listings` is the
+  only write path; DELETE remains owner-folder scoped so legacy objects can
+  still be cleaned up.
 - New uploads are deleted immediately if removed before being saved to a
   listing.
 - Persisted files are only deleted by the server after image replacement or
   listing deletion succeeds.
-- Server-side magic-byte/content validation remains deferred (future security
-  issue; see observability/storage audit docs).
+- Server-side magic-byte/content validation runs in `POST
+  /api/uploads/listings` before the Storage write (#101); the direct-upload
+  bypass is closed by migration 0024 (#129).
 
 ## 11. Client State
 

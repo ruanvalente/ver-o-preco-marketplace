@@ -160,7 +160,9 @@ and labels with the repo owner before creating anything.
   route checks `is_conversation_participant` before the write, and every path
   comes from the server-side session (`auth.uid()`). Client-side checks remain
   UX only. No migration, bucket or policy changed; legacy direct Storage
-  uploads remain possible (A9).
+  uploads remain possible (A9). For `product-images`, the bypass was closed
+  later by #129 (migration 0024): direct INSERT/UPDATE writes are denied and
+  the listings route writes with the service-role client.
 - Observability: rejeições logam
   `console.warn("[uploads] rejected", { flow, code, byteLength })`; falhas 5xx
   logam `console.error("[uploads] failed", { flow, code, status, byteLength })`.
