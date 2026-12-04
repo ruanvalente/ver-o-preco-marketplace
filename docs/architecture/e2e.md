@@ -94,7 +94,10 @@ Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em
 setup/cleanup server-side, nunca deve ser enviada a `NEXT_PUBLIC_*`, browser,
 storageState, trace, screenshot, vídeo ou log. O seed não contém credenciais
 reais; as contas usam domínio `.example.test` e senha exclusiva do ambiente
-efêmero.
+efêmero: a senha é gerada por execução pelo `scripts/e2e/supabase.sh`
+(issue #119), substituída no seed do workspace e lida pelas fixtures de
+`$WORKSPACE/e2e-password` (ou de `E2E_PASSWORD`), sem nenhuma senha literal
+versionada.
 
 ## Autenticação das fixtures
 

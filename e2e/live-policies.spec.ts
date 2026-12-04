@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
+import { e2ePassword } from "./e2e-password";
+
 // Live Storage and realtime RLS tests for issue #117.
 //
 // These tests run against the ephemeral local Supabase stack provisioned
@@ -118,7 +120,7 @@ async function login(
   const email = `${namespace(parallelIndex)}.${role}@example.test`;
   const response = await request.post(`${url}/auth/v1/token?grant_type=password`, {
     headers: { apikey: key, "content-type": "application/json" },
-    data: { email, password: "e2e-only-password" },
+    data: { email, password: e2ePassword() },
   });
   expect(response.status(), `${role} login`).toBe(200);
   const { access_token } = (await response.json()) as { access_token: string };

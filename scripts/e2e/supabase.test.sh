@@ -151,6 +151,27 @@ test -s "$TEST_WORKSPACE/supabase/migrations/0018_public_table_privileges.sql"
 test ! -e "$TEST_WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
 grep -q 'apikey: sb_publishable_fake-key' "$FAKE_CURL_LOG"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/success"
+# Issue #119: the seed password is generated per run, never a literal.
+# The workspace seed has the placeholder substituted with the generated
+# password, the password file exists with mode 600, and no versioned file
+# keeps the old literal. Two consecutive setups must generate different
+# passwords (forced generation: an operator override would be constant).
+E2E_PASSWORD= FAKE_HTTP_CODE=204 run_setup >/dev/null 2>&1
+first_password="$(cat "$TEST_WORKSPACE/e2e-password")"
+E2E_PASSWORD= FAKE_HTTP_CODE=204 run_setup >/dev/null 2>&1
+second_password="$(cat "$TEST_WORKSPACE/e2e-password")"
+test -n "$first_password"
+test -n "$second_password"
+test "$first_password" != "$second_password"
+perm="$(stat -c %a "$TEST_WORKSPACE/e2e-password" 2>/dev/null || stat -f %Lp "$TEST_WORKSPACE/e2e-password")"
+test "$perm" = "600"
+case "$second_password" in *[!A-Za-z0-9]*|'') exit 1 ;; esac
+test "${#second_password}" -ge 32
+grep -Fq "crypt('$second_password'" "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq '__E2E_PASSWORD__' "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq 'e2e-only-password' "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq 'e2e-only-password' "$ROOT/scripts/e2e/seed.sql"
+! grep -rFq --include='*.ts' 'e2e-only-password' "$ROOT/e2e"
 # Issue #144: the redundant ALTER was removed from 0007_chat.sql; the
 # workspace copy is verbatim, so it must not contain the statement.
 ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \

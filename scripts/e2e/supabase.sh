@@ -140,9 +140,26 @@ case "${1:-}" in
     mkdir -p "$WORKSPACE/supabase/migrations"
     : >"$WORKSPACE/$SENTINEL"
     cp "$ROOT"/migrations/*.sql "$WORKSPACE/supabase/migrations/"
+    # Issue #119: the E2E seed password is generated per run, never a literal
+    # in the repository. It is substituted into the workspace seed.sql below
+    # and written to $WORKSPACE/e2e-password (mode 600) so the Playwright
+    # fixtures can read it; the file is removed with the ephemeral workspace
+    # by `stop`. An operator may override it via E2E_PASSWORD, but only
+    # [A-Za-z0-9._-] is accepted, so the value stays safe in the sed
+    # replacement and in a single-quoted SQL literal.
+    if [ -n "${E2E_PASSWORD:-}" ]; then
+      case "$E2E_PASSWORD" in *[!A-Za-z0-9._-]*) echo "E2E_PASSWORD inválida." >&2; exit 1 ;; esac
+      case "$E2E_PASSWORD" in ????????*) ;; *) echo "E2E_PASSWORD curta demais." >&2; exit 1 ;; esac
+    else
+      E2E_PASSWORD="$(node -e 'console.log(require("crypto").randomBytes(24).toString("hex"))')"
+    fi
+    printf '%s' "$E2E_PASSWORD" > "$WORKSPACE/e2e-password"
+    chmod 600 "$WORKSPACE/e2e-password"
     : > "$WORKSPACE/supabase/seed.sql"
     for index in 0 1 2 3; do
-      sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
+      sed -e "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" \
+        -e "s/__E2E_PASSWORD__/${E2E_PASSWORD}/g" \
+        "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
     done
     cat > "$WORKSPACE/supabase/config.toml" <<EOF
 project_id = "$PROJECT_ID"
@@ -158,6 +175,7 @@ EOF
     test -s "$WORKSPACE/supabase/config.toml" || { echo "Supabase config ausente." >&2; exit 1; }
     compgen -G "$WORKSPACE/supabase/migrations/*.sql" >/dev/null || { echo "Nenhuma migration E2E copiada." >&2; exit 1; }
     test -s "$WORKSPACE/supabase/seed.sql" || { echo "Seed E2E ausente." >&2; exit 1; }
+    test -s "$WORKSPACE/e2e-password" || { echo "Senha do seed E2E ausente." >&2; exit 1; }
     START_LOG="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-supabase-start.XXXXXX")"
     register_temp_file "$START_LOG"
     if (cd "$WORKSPACE" && supabase start >"$START_LOG" 2>&1); then
