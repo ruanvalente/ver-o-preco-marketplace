@@ -55,11 +55,15 @@ BEGIN
 
   -- Storage bucket policies. Removing or renaming any of these must fail
   -- the job, because no unit test exercises the live Storage API.
+  -- NOTE: 'Sellers can upload product images' (INSERT) and 'Sellers can
+  -- update own product images' (UPDATE) are deliberately NOT in this
+  -- list: migration 0024 (#129) dropped them to close the direct Storage
+  -- upload bypass for product-images. Uploads go through
+  -- POST /api/uploads/listings with the service-role client. The negative
+  -- check below proves the bypass stays closed.
   FOREACH policy_name IN ARRAY ARRAY[
     'Public product images are readable',
     'Owners can read own product images',
-    'Sellers can upload product images',
-    'Sellers can update own product images',
     'Sellers can delete own product images',
     'Conversation participants can read chat images',
     'Participants can upload their own chat images',
@@ -75,6 +79,20 @@ BEGIN
         AND p.policyname = policy_name
     ) THEN
       RAISE EXCEPTION 'Missing storage.objects policy: %', policy_name;
+    END IF;
+  END LOOP;
+
+  -- Direct product-images writes must stay closed (migration 0024, #129).
+  FOREACH policy_name IN ARRAY ARRAY[
+    'Sellers can upload product images',
+    'Sellers can update own product images'
+  ] LOOP
+    IF EXISTS (
+      SELECT 1 FROM pg_policies p
+      WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+        AND p.policyname = policy_name
+    ) THEN
+      RAISE EXCEPTION 'Direct product-images write policy is back: %', policy_name;
     END IF;
   END LOOP;
 
