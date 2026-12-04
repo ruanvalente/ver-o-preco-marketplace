@@ -245,11 +245,12 @@ psql "$DATABASE_URL" -f migrations/0013_full_text_search.sql
 # Qualify the matches CTE columns in both search RPCs (after 0013).
 psql "$DATABASE_URL" -f migrations/0014_fix_search_ambiguous_id.sql
 
-# Development seed (requires at least one profile).
+# Development seed (creates its own demo seller; no profile required).
 psql "$DATABASE_URL" -f seeds/0001_products.sql
 ```
 
-The seed is idempotent and attaches demo listings to the oldest profile. It
+The seed is idempotent and attaches demo listings to a dedicated demo user
+(demo@example.test) created by the seed itself. It
 uses local images under `public/products/` so the catalog works without
 uploading files to Storage.
 
