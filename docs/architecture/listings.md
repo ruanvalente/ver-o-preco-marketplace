@@ -300,15 +300,18 @@ path:   <auth.uid()>/<timestamp>-<random>.<ext>
   acceptable with that cap, and only the header is inspected for dimensions
   (no pixel decoding). The catalog never renders wider than ~1_200 px, so
   anything above these limits is downscaled before it is useful.
-- INSERT/UPDATE are restricted to the user's top-level folder and allowed image
-  extensions (`jpg`, `jpeg`, `png`, `webp`); DELETE remains owner-folder scoped
-  so legacy objects can still be cleaned up.
+- INSERT/UPDATE are restricted to the server: migration 0024 (`#129`)
+  removed the authenticated INSERT/UPDATE policies for `product-images`, so
+  direct Storage writes are denied and `POST /api/uploads/listings` is the
+  only write path; DELETE remains owner-folder scoped so legacy objects can
+  still be cleaned up.
 - New uploads are deleted immediately if removed before being saved to a
   listing.
 - Persisted files are only deleted by the server after image replacement or
   listing deletion succeeds.
-- Server-side magic-byte/content validation remains deferred (future security
-  issue; see observability/storage audit docs).
+- Server-side magic-byte/content validation runs in `POST
+  /api/uploads/listings` before the Storage write (#101); the direct-upload
+  bypass is closed by migration 0024 (#129).
 
 ## 11. Client State
 
