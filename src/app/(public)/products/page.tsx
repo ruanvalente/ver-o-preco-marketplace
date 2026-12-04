@@ -19,6 +19,15 @@ export const metadata: Metadata = {
   title: "Explorar produtos — Ver-o-Preço",
   description:
     "Catálogo de produtos do Ver-o-Preço Marketplace no Pará. Busque por categoria, condição, preço e município para comprar e vender perto de você.",
+  openGraph: {
+    title: "Explorar produtos — Ver-o-Preço",
+    description:
+      "Catálogo de produtos do Ver-o-Preço Marketplace no Pará. Busque por categoria, condição, preço e município para comprar e vender perto de você.",
+    locale: "pt_BR",
+    siteName: "Ver-o-Preço",
+    type: "website",
+    images: ["/og-image.png"],
+  },
 }
 
 type ProductsPageProps = {
