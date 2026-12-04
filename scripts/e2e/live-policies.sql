@@ -1,0 +1,107 @@
+-- Live-policy assertions for issue #117. Execute only against the
+-- disposable local E2E database as postgres, after `supabase db reset`
+-- with the migrations intact (no realtime RLS strip).
+--
+-- Unlike scripts/e2e/privileges.sql, which checks table grants and RLS,
+-- this file checks the policies that only a live database can prove:
+-- Storage bucket policies and realtime RLS. If a policy is removed or
+-- its definition is weakened, this script raises and the CI job fails.
+BEGIN;
+DO $$
+DECLARE
+  policy_name text;
+  expected text[];
+  actual text[];
+BEGIN
+  -- Realtime RLS must be enabled on realtime.messages, exactly as the
+  -- intact migration 0007_chat.sql applies it. The E2E harness strips
+  -- this statement when E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1, so this
+  -- check only passes in the live-policies job, never in the stripped run.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'realtime' AND c.relname = 'messages'
+      AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'RLS disabled for realtime.messages';
+  END IF;
+
+  -- Realtime channel policies: participants can join and broadcast.
+  expected := ARRAY[
+    'Participants can join their conversation channels',
+    'Participants can broadcast within their conversation channels'
+  ];
+  SELECT array_agg(p.policyname ORDER BY p.policyname)
+    INTO actual
+    FROM pg_policies p
+    WHERE p.schemaname = 'realtime' AND p.tablename = 'messages';
+  IF actual IS DISTINCT FROM expected THEN
+    RAISE EXCEPTION 'Unexpected realtime.messages policies: %', actual;
+  END IF;
+
+  -- The realtime publication must include public.messages, or
+  -- postgres_changes events never reach subscribers.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public' AND tablename = 'messages'
+  ) THEN
+    RAISE EXCEPTION 'public.messages missing from supabase_realtime publication';
+  END IF;
+
+  -- Storage bucket policies. Removing or renaming any of these must fail
+  -- the job, because no unit test exercises the live Storage API.
+  FOREACH policy_name IN ARRAY ARRAY[
+    'Public product images are readable',
+    'Owners can read own product images',
+    'Sellers can upload product images',
+    'Sellers can update own product images',
+    'Sellers can delete own product images',
+    'Conversation participants can read chat images',
+    'Participants can upload their own chat images',
+    'Users can remove their own chat image uploads',
+    'Public avatar images are readable',
+    'Users can upload own avatars',
+    'Users can update own avatars',
+    'Users can delete own avatars'
+  ] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policies p
+      WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+        AND p.policyname = policy_name
+    ) THEN
+      RAISE EXCEPTION 'Missing storage.objects policy: %', policy_name;
+    END IF;
+  END LOOP;
+
+  -- The public product-images policy must stay tied to active listings
+  -- (migration 0020, issue #116). A bucket-wide policy would pass the
+  -- existence check above but must fail here.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+      AND p.policyname = 'Public product images are readable'
+      AND p.qual ILIKE '%status = ''active''%'
+  ) THEN
+    RAISE EXCEPTION 'Public product-images policy is not restricted to active listings';
+  END IF;
+
+  -- Bucket visibility must match the migrations: product-images and
+  -- avatars are public, chat-images is private.
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'product-images' AND public
+  ) THEN
+    RAISE EXCEPTION 'product-images bucket is not public';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'avatars' AND public
+  ) THEN
+    RAISE EXCEPTION 'avatars bucket is not public';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'chat-images' AND NOT public
+  ) THEN
+    RAISE EXCEPTION 'chat-images bucket is not private';
+  END IF;
+END $$;
+ROLLBACK;
