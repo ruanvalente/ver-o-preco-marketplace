@@ -1,1 +1,111 @@
-LS0gTGl2ZS1wb2xpY3kgYXNzZXJ0aW9ucyBmb3IgaXNzdWUgIzExNy4gRXhlY3V0ZSBvbmx5IGFnYWluc3QgdGhlCi0tIGRpc3Bvc2FibGUgbG9jYWwgRTJFIGRhdGFiYXNlIGFzIHBvc3RncmVzLCBhZnRlciBgc3VwYWJhc2UgZGIgcmVzZXRgCi0tIHdpdGggdGhlIG1pZ3JhdGlvbnMgY29waWVkIHZlcmJhdGltLgotLQotLSBVbmxpa2Ugc2NyaXB0cy9lMmUvcHJpdmlsZWdlcy5zcWwsIHdoaWNoIGNoZWNrcyB0YWJsZSBncmFudHMgYW5kIFJMUywKLS0gdGhpcyBmaWxlIGNoZWNrcyB0aGUgcG9saWNpZXMgdGhhdCBvbmx5IGEgbGl2ZSBkYXRhYmFzZSBjYW4gcHJvdmU6Ci0tIFN0b3JhZ2UgYnVja2V0IHBvbGljaWVzIGFuZCByZWFsdGltZSBSTFMuIElmIGEgcG9saWN5IGlzIHJlbW92ZWQgb3IKLS0gaXRzIGRlZmluaXRpb24gaXMgd2Vha2VuZWQsIHRoaXMgc2NyaXB0IHJhaXNlcyBhbmQgdGhlIENJIGpvYiBmYWlscy4KQkVHSU47CkRPICQkCkRFQ0xBUkUKICBwb2xpY3lfbmFtZSB0ZXh0OwogIGV4cGVjdGVkIHRleHRbXTsKICBhY3R1YWwgdGV4dFtdOwpCRUdJTgogIC0tIFJlYWx0aW1lIFJMUyBtdXN0IGJlIGVuYWJsZWQgb24gcmVhbHRpbWUubWVzc2FnZXMuIFRoZSByZWR1bmRhbnQKICAtLSBBTFRFUiBUQUJMRSB0aGF0IHVzZWQgdG8gZW5hYmxlIGl0IHdhcyByZW1vdmVkIGZyb20gbWlncmF0aW9uCiAgLS0gMDAwN19jaGF0LnNxbCAoaXNzdWUgIzE0NCwgQURSLTAwMTIpIGJlY2F1c2UgdGhlIHJlYWx0aW1lIGV4dGVuc2lvbgogIC0tIGFscmVhZHkgZW5hYmxlcyBSTFMgb24gdGhpcyB0YWJsZTsgdGhpcyBjaGVjayBwcm92ZXMgaXQgYnkgcmVhZGluZwogIC0tIHRoZSBjYXRhbG9nIGluc3RlYWQgb2Ygc2V0dGluZyBpdC4KICBJRiBOT1QgRVhJU1RTICgKICAgIFNFTEVDVCAxIEZST00gcGdfY2xhc3MgYwogICAgSk9JTiBwZ19uYW1lc3BhY2UgbiBPTiBuLm9pZCA9IGMucmVsbmFtZXNwYWNlCiAgICBXSEVSRSBuLm5zcG5hbWUgPSAncmVhbHRpbWUnIEFORCBjLnJlbG5hbWUgPSAnbWVzc2FnZXMnCiAgICAgIEFORCBjLnJlbHJvd3NlY3VyaXR5CiAgKSBUSEVOCiAgICBSQUlTRSBFWENFUFRJT04gJ1JMUyBkaXNhYmxlZCBmb3IgcmVhbHRpbWUubWVzc2FnZXMnOwogIEVORCBJRjsKCiAgLS0gUmVhbHRpbWUgY2hhbm5lbCBwb2xpY2llczogcGFydGljaXBhbnRzIGNhbiBqb2luIGFuZCBicm9hZGNhc3QuCiAgLS0gTk9URToga2VlcCB0aGlzIGFycmF5IGluIGFscGhhYmV0aWNhbCBvcmRlci4gVGhlIGFjdHVhbCBhcnJheSBpcwogIC0tIGJ1aWx0IHdpdGggT1JERVIgQlkgcG9saWN5bmFtZSwgYW5kIFBvc3RncmVTUUwgYXJyYXkgY29tcGFyaXNvbiBpcwogIC0tIG9yZGVyLXNlbnNpdGl2ZSwgc28gYW55IG90aGVyIG9yZGVyIGZhbHNlLXBvc2l0aXZlcyBoZXJlLgogIGV4cGVjdGVkIDo9IEFSUkFZWwogICAgJ1BhcnRpY2lwYW50cyBjYW4gYnJvYWRjYXN0IHdpdGhpbiB0aGVpciBjb252ZXJzYXRpb24gY2hhbm5lbHMnLAogICAgJ1BhcnRpY2lwYW50cyBjYW4gam9pbiB0aGVpciBjb252ZXJzYXRpb24gY2hhbm5lbHMnCiAgXTsKICBTRUxFQ1QgYXJyYXlfYWdnKHAucG9saWN5bmFtZSBPUkRFUiBCWSBwLnBvbGljeW5hbWUpCiAgICBJTlRPIGFjdHVhbAogICAgRlJPTSBwZ19wb2xpY2llcyBwCiAgICBXSEVSRSBwLnNjaGVtYW5hbWUgPSAncmVhbHRpbWUnIEFORCBwLnRhYmxlbmFtZSA9ICdtZXNzYWdlcyc7CiAgSUYgYWN0dWFsIElTIERJU1RJTkNUIEZST00gZXhwZWN0ZWQgVEhFTgogICAgUkFJU0UgRVhDRVBUSU9OICdVbmV4cGVjdGVkIHJlYWx0aW1lLm1lc3NhZ2VzIHBvbGljaWVzOiAlJywgYWN0dWFsOwogIEVORCBJRjsKCiAgLS0gVGhlIHJlYWx0aW1lIHB1YmxpY2F0aW9uIG11c3QgaW5jbHVkZSBwdWJsaWMubWVzc2FnZXMsIG9yCiAgLS0gcG9zdGdyZXNfY2hhbmdlcyBldmVudHMgbmV2ZXIgcmVhY2ggc3Vic2NyaWJlcnMuCiAgSUYgTk9UIEVYSVNUUyAoCiAgICBTRUxFQ1QgMSBGUk9NIHBnX3B1YmxpY2F0aW9uX3RhYmxlcwogICAgV0hFUkUgcHVibmFtZSA9ICdzdXBhYmFzZV9yZWFsdGltZScKICAgICAgQU5EIHNjaGVtYW5hbWUgPSAncHVibGljJyBBTkQgdGFibGVuYW1lID0gJ21lc3NhZ2VzJwogICkgVEhFTgogICAgUkFJU0UgRVhDRVBUSU9OICdwdWJsaWMubWVzc2FnZXMgbWlzc2luZyBmcm9tIHN1cGFiYXNlX3JlYWx0aW1lIHB1YmxpY2F0aW9uJzsKICBFTkQgSUY7CgogIC0tIFN0b3JhZ2UgYnVja2V0IHBvbGljaWVzLiBSZW1vdmluZyBvciByZW5hbWluZyBhbnkgb2YgdGhlc2UgbXVzdCBmYWlsCiAgLS0gdGhlIGpvYiwgYmVjYXVzZSBubyB1bml0IHRlc3QgZXhlcmNpc2VzIHRoZSBsaXZlIFN0b3JhZ2UgQVBJLgogIEZPUkVBQ0ggcG9saWN5X25hbWUgSU4gQVJSQVkgQVJSQVlbCiAgICAnUHVibGljIHByb2R1Y3QgaW1hZ2VzIGFyZSByZWFkYWJsZScsCiAgICAnT3duZXJzIGNhbiByZWFkIG93biBwcm9kdWN0IGltYWdlcycsCiAgICAnU2VsbGVycyBjYW4gdXBsb2FkIHByb2R1Y3QgaW1hZ2VzJywKICAgICdTZWxsZXJzIGNhbiB1cGRhdGUgb3duIHByb2R1Y3QgaW1hZ2VzJywKICAgICdTZWxsZXJzIGNhbiBkZWxldGUgb3duIHByb2R1Y3QgaW1hZ2VzJywKICAgICdDb252ZXJzYXRpb24gcGFydGljaXBhbnRzIGNhbiByZWFkIGNoYXQgaW1hZ2VzJywKICAgICdQYXJ0aWNpcGFudHMgY2FuIHVwbG9hZCB0aGVpciBvd24gY2hhdCBpbWFnZXMnLAogICAgJ1VzZXJzIGNhbiByZW1vdmUgdGhlaXIgb3duIGNoYXQgaW1hZ2UgdXBsb2FkcycsCiAgICAnUHVibGljIGF2YXRhciBpbWFnZXMgYXJlIHJlYWRhYmxlJywKICAgICdVc2VycyBjYW4gdXBsb2FkIG93biBhdmF0YXJzJywKICAgICdVc2VycyBjYW4gdXBkYXRlIG93biBhdmF0YXJzJywKICAgICdVc2VycyBjYW4gZGVsZXRlIG93biBhdmF0YXJzJwogIF0gTE9PUAogICAgSUYgTk9UIEVYSVNUUyAoCiAgICAgIFNFTEVDVCAxIEZST00gcGdfcG9saWNpZXMgcAogICAgICBXSEVSRSBwLnNjaGVtYW5hbWUgPSAnc3RvcmFnZScgQU5EIHAudGFibGVuYW1lID0gJ29iamVjdHMnCiAgICAgICAgQU5EIHAucG9saWN5bmFtZSA9IHBvbGljeV9uYW1lCiAgICApIFRIRU4KICAgICAgUkFJU0UgRVhDRVBUSU9OICdNaXNzaW5nIHN0b3JhZ2Uub2JqZWN0cyBwb2xpY3k6ICUnLCBwb2xpY3lfbmFtZTsKICAgIEVORCBJRjsKICBFTkQgTE9PUDsKCiAgLS0gVGhlIHB1YmxpYyBwcm9kdWN0LWltYWdlcyBwb2xpY3kgbXVzdCBzdGF5IHRpZWQgdG8gYWN0aXZlIGxpc3RpbmdzCiAgLS0gKG1pZ3JhdGlvbiAwMDIwLCBpc3N1ZSAjMTE2KS4gQSBidWNrZXQtd2lkZSBwb2xpY3kgd291bGQgcGFzcyB0aGUKICAtLSBleGlzdGVuY2UgY2hlY2sgYWJvdmUgYnV0IG11c3QgZmFpbCBoZXJlLgogIElGIE5PVCBFWElTVFMgKAogICAgU0VMRUNUIDEgRlJPTSBwZ19wb2xpY2llcyBwCiAgICBXSEVSRSBwLnNjaGVtYW5hbWUgPSAnc3RvcmFnZScgQU5EIHAudGFibGVuYW1lID0gJ29iamVjdHMnCiAgICAgIEFORCBwLnBvbGljeW5hbWUgPSAnUHVibGljIHByb2R1Y3QgaW1hZ2VzIGFyZSByZWFkYWJsZScKICAgICAgQU5EIHAucXVhbCBJTElLRSAnJXN0YXR1cyA9ICcnYWN0aXZlJyclJwogICkgVEhFTgogICAgUkFJU0UgRVhDRVBUSU9OICdQdWJsaWMgcHJvZHVjdC1pbWFnZXMgcG9saWN5IGlzIG5vdCByZXN0cmljdGVkIHRvIGFjdGl2ZSBsaXN0aW5ncyc7CiAgRU5EIElGOwoKICAtLSBCdWNrZXQgdmlzaWJpbGl0eSBtdXN0IG1hdGNoIHRoZSBtaWdyYXRpb25zOiBwcm9kdWN0LWltYWdlcyBhbmQKICAtLSBhdmF0YXJzIGFyZSBwdWJsaWMsIGNoYXQtaW1hZ2VzIGlzIHByaXZhdGUuCiAgSUYgTk9UIEVYSVNUUyAoCiAgICBTRUxFQ1QgMSBGUk9NIHN0b3JhZ2UuYnVja2V0cyBXSEVSRSBpZCA9ICdwcm9kdWN0LWltYWdlcycgQU5EIHB1YmxpYwogICkgVEhFTgogICAgUkFJU0UgRVhDRVBUSU9OICdwcm9kdWN0LWltYWdlcyBidWNrZXQgaXMgbm90IHB1YmxpYyc7CiAgRU5EIElGOwogIElGIE5PVCBFWElTVFMgKAogICAgU0VMRUNUIDEgRlJPTSBzdG9yYWdlLmJ1Y2tldHMgV0hFUkUgaWQgPSAnYXZhdGFycycgQU5EIHB1YmxpYwogICkgVEhFTgogICAgUkFJU0UgRVhDRVBUSU9OICdhdmF0YXJzIGJ1Y2tldCBpcyBub3QgcHVibGljJzsKICBFTkQgSUY7CiAgSUYgTk9UIEVYSVNUUyAoCiAgICBTRUxFQ1QgMSBGUk9NIHN0b3JhZ2UuYnVja2V0cyBXSEVSRSBpZCA9ICdjaGF0LWltYWdlcycgQU5EIE5PVCBwdWJsaWMKICApIFRIRU4KICAgIFJBSVNFIEVYQ0VQVElPTiAnY2hhdC1pbWFnZXMgYnVja2V0IGlzIG5vdCBwcml2YXRlJzsKICBFTkQgSUY7CkVORCAkJDsKUk9MTEJBQ0s7Cg==
+-- Live-policy assertions for issue #117. Execute only against the
+-- disposable local E2E database as postgres, after `supabase db reset`
+-- with the migrations copied verbatim.
+--
+-- Unlike scripts/e2e/privileges.sql, which checks table grants and RLS,
+-- this file checks the policies that only a live database can prove:
+-- Storage bucket policies and realtime RLS. If a policy is removed or
+-- its definition is weakened, this script raises and the CI job fails.
+BEGIN;
+DO $$
+DECLARE
+  policy_name text;
+  expected text[];
+  actual text[];
+BEGIN
+  -- Realtime RLS must be enabled on realtime.messages. The redundant
+  -- ALTER TABLE that used to enable it was removed from migration
+  -- 0007_chat.sql (issue #144, ADR-0012) because the realtime extension
+  -- already enables RLS on this table; this check proves it by reading
+  -- the catalog instead of setting it.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'realtime' AND c.relname = 'messages'
+      AND c.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION 'RLS disabled for realtime.messages';
+  END IF;
+
+  -- Realtime channel policies: participants can join and broadcast.
+  -- NOTE: keep this array in alphabetical order. The actual array is
+  -- built with ORDER BY policyname, and PostgreSQL array comparison is
+  -- order-sensitive, so any other order false-positives here.
+  expected := ARRAY[
+    'Participants can broadcast within their conversation channels',
+    'Participants can join their conversation channels'
+  ];
+  SELECT array_agg(p.policyname ORDER BY p.policyname)
+    INTO actual
+    FROM pg_policies p
+    WHERE p.schemaname = 'realtime' AND p.tablename = 'messages';
+  IF actual IS DISTINCT FROM expected THEN
+    RAISE EXCEPTION 'Unexpected realtime.messages policies: %', actual;
+  END IF;
+
+  -- The realtime publication must include public.messages, or
+  -- postgres_changes events never reach subscribers.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public' AND tablename = 'messages'
+  ) THEN
+    RAISE EXCEPTION 'public.messages missing from supabase_realtime publication';
+  END IF;
+
+  -- Storage bucket policies. Removing or renaming any of these must fail
+  -- the job, because no unit test exercises the live Storage API.
+  FOREACH policy_name IN ARRAY ARRAY[
+    'Public product images are readable',
+    'Owners can read own product images',
+    'Sellers can upload product images',
+    'Sellers can update own product images',
+    'Sellers can delete own product images',
+    'Conversation participants can read chat images',
+    'Participants can upload their own chat images',
+    'Users can remove their own chat image uploads',
+    'Public avatar images are readable',
+    'Users can upload own avatars',
+    'Users can update own avatars',
+    'Users can delete own avatars'
+  ] LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policies p
+      WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+        AND p.policyname = policy_name
+    ) THEN
+      RAISE EXCEPTION 'Missing storage.objects policy: %', policy_name;
+    END IF;
+  END LOOP;
+
+  -- The public product-images policy must stay tied to active listings
+  -- (migration 0020, issue #116). A bucket-wide policy would pass the
+  -- existence check above but must fail here.
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname = 'storage' AND p.tablename = 'objects'
+      AND p.policyname = 'Public product images are readable'
+      AND p.qual ILIKE '%status = ''active''%'
+  ) THEN
+    RAISE EXCEPTION 'Public product-images policy is not restricted to active listings';
+  END IF;
+
+  -- Bucket visibility must match the migrations: product-images and
+  -- avatars are public, chat-images is private.
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'product-images' AND public
+  ) THEN
+    RAISE EXCEPTION 'product-images bucket is not public';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'avatars' AND public
+  ) THEN
+    RAISE EXCEPTION 'avatars bucket is not public';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'chat-images' AND NOT public
+  ) THEN
+    RAISE EXCEPTION 'chat-images bucket is not private';
+  END IF;
+END $$;
+ROLLBACK;
