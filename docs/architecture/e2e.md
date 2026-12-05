@@ -108,6 +108,12 @@ Ele valida downloads no bucket privado de fotos de anúncios, o acesso ao
 Storage de chat e avatares e a entrega de mensagens via Realtime. O teste
 envia a mensagem após o evento de prontidão de Postgres Changes.
 
+Nos testes de imagens de anúncios, aguarde o seletor ficar habilitado
+(após o React conectar os eventos), a resposta do upload e a prévia do
+arquivo esperado. **Publicar anúncio** habilitado não indica que o arquivo foi
+processado. A regressão da #163 retém temporariamente os scripts no navegador
+para exercitar esse estado, sem esperas fixas ou retries adicionais.
+
 ## Segurança e isolamento
 
 Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em
