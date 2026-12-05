@@ -119,6 +119,12 @@ duração do Live Policies e o tempo total da CI: remover a instalação do
 navegador desse job não garante ganho equivalente no tempo total se o E2E
 continuar sendo o job mais demorado.
 
+Nos testes de imagens de anúncios, aguarde o seletor ficar habilitado
+(após o React conectar os eventos), a resposta do upload e a prévia do
+arquivo esperado. **Publicar anúncio** habilitado não indica que o arquivo foi
+processado. A regressão da #163 retém temporariamente os scripts no navegador
+para exercitar esse estado, sem esperas fixas ou retries adicionais.
+
 ## Segurança e isolamento
 
 Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em
