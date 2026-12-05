@@ -45,14 +45,9 @@ export async function generateMetadata({
   const title = `${product.title} — Ver-o-Preço`
   const description = `${product.title} por ${formatPrice(product.price)} em ${product.location.label}. Negocie pelo chat do Ver-o-Preço.`
   const canonicalUrl = `${getSiteUrl()}/products/${id}`
-  // OG híbrido: URL pública direta do Storage para anúncios ativos com
-  // imagem; o asset de marca é o fallback (e o padrão global). Nunca usar a
-  // rota session-aware `/api/listing-images` como `og:image`: crawlers não
-  // têm sessão e a resposta é `Cache-Control: private, no-store`.
-  const primaryImage =
-    product.images.find((image) => image.isPrimary) ?? product.images[0]
-  const ogImage = primaryImage?.publicUrl ?? "/og-image.png"
-
+  // Sem og:image: as imagens dos anúncios vivem no bucket privado e a
+  // rota session-aware não serve crawlers (`Cache-Control: private,
+  // no-store`), então não há imagem pública utilizável para emitir aqui.
   return {
     title,
     description,
@@ -66,18 +61,20 @@ export async function generateMetadata({
       siteName: "Ver-o-Preço",
       type: "website",
       url: canonicalUrl,
-      images: [ogImage],
     },
     twitter: {
-      card: "summary_large_image",
+      card: "summary",
       title,
       description,
-      images: [ogImage],
     },
   }
 }
 
-async function ProductDetailContent({ params }: ProductDetailPageProps) {
+/**
+ * Resolves the product detail once and hands the result to the view.
+ * Exported so tests can render the resolved content, including the JSON-LD.
+ */
+export async function ProductDetailContent({ params }: ProductDetailPageProps) {
   await connection()
   const { id } = await params
   const result = await getProductById(id)
@@ -102,18 +99,16 @@ async function ProductDetailContent({ params }: ProductDetailPageProps) {
   ])
 
   // JSON-LD do anúncio para buscadores. Sem dados do vendedor: só o produto
-  // e a oferta. O `<` é escapado para `\u003c` para o JSON não quebrar o
+  // e a oferta. Sem `image`: não há imagem pública utilizável (mesmo motivo
+  // do `generateMetadata`). O `<` é escapado para `\u003c` para o JSON não quebrar o
   // `<script>` caso o título/descrição contenha marcação.
   const siteUrl = getSiteUrl()
   const canonicalUrl = `${siteUrl}/products/${product.id}`
-  const primaryImage =
-    product.images.find((image) => image.isPrimary) ?? product.images[0]
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.title,
     description: product.description,
-    image: primaryImage?.publicUrl ?? `${siteUrl}/og-image.png`,
     url: canonicalUrl,
     offers: {
       "@type": "Offer",
