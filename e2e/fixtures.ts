@@ -101,15 +101,16 @@ async function createAuthenticatedState(
       context = await browser.newContext();
       const page = await context.newPage();
       const email = `e2e_${run}_${worker}.${role}@example.test`;
-      const session = await page.evaluate(async ({ url, key, email }) => {
+      const password = e2ePassword();
+      const session = await page.evaluate(async ({ url, key, email, password }) => {
         const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
           method: "POST",
           headers: { apikey: key, "content-type": "application/json" },
-          body: JSON.stringify({ email, password: e2ePassword() }),
+          body: JSON.stringify({ email, password }),
         });
         if (!response.ok) throw new Error(`Supabase E2E sign-in failed (${response.status}).`);
         return response.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number; expires_at?: number; token_type: string; user: unknown }>;
-      }, { url, key, email });
+      }, { url, key, email, password });
       await installSupabaseSessionCookies(context, url, session);
       await context.storageState({ path });
       await page.close();
