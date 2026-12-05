@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 
 import { seedCategoryName, syntheticUpload } from "../fixtures";
 
@@ -25,14 +25,38 @@ export async function fillListingForm(
   await page.locator("#city").selectOption({ label: input.city });
 }
 
+export function isListingImageUpload(request: Request): boolean {
+  return (
+    request.method() === "POST" &&
+    new URL(request.url()).pathname === "/api/uploads/listings"
+  );
+}
+
 export async function uploadListingImage(
   page: Page,
   parallelIndex: number,
 ): Promise<void> {
-  await page.locator("#images").setInputFiles(syntheticUpload(parallelIndex));
+  const picker = page.locator("#images");
+  const previews = page
+    .getByRole("region", { name: "Imagens", exact: true })
+    .getByRole("img", { name: /^Imagem \d+$/ });
+  await expect(picker).toBeEnabled();
+  const expectedCount = (await previews.count()) + 1;
+
+  const [response] = await Promise.all([
+    page.waitForResponse((result) => isListingImageUpload(result.request())),
+    picker.setInputFiles(syntheticUpload(parallelIndex)),
+  ]);
+  expect(
+    response.ok(),
+    `Image upload returned HTTP ${response.status()}`,
+  ).toBe(true);
+  await expect(previews).toHaveCount(expectedCount);
+  await expect(previews.last()).toBeVisible();
+  // The preview can appear before upload state clears, so wait for the form.
   await expect(
     page.getByRole("button", { name: "Publicar anúncio" }),
-  ).toBeEnabled({ timeout: 20_000 });
+  ).toBeEnabled();
 }
 
 export function uniqueListingTitle(): string {

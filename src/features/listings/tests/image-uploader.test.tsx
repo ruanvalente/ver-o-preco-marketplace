@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react"
+import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { ImageUploader } from "../components/image-uploader"
@@ -20,10 +21,10 @@ function managedImage(
   }
 }
 
-function renderUploader(
+function uploaderProps(
   overrides: Partial<Parameters<typeof ImageUploader>[0]> = {},
 ) {
-  const props = {
+  return {
     images: [managedImage()],
     fileError: null,
     uploadProgress: null,
@@ -37,13 +38,39 @@ function renderUploader(
     onClearError: vi.fn(),
     ...overrides,
   }
+}
 
+function renderUploader(
+  overrides: Partial<Parameters<typeof ImageUploader>[0]> = {},
+) {
+  const props = uploaderProps(overrides)
   render(<ImageUploader {...props} />)
 
   return props
 }
 
 describe("ImageUploader", () => {
+  it("keeps the server-rendered file input disabled until hydration", () => {
+    const props = uploaderProps({ images: [] })
+    const uploader = <ImageUploader {...props} />
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(uploader)
+    document.body.append(container)
+    const input = screen.getByLabelText("Imagens do anúncio")
+
+    try {
+      expect(input).toBeDisabled()
+      render(uploader, { container, hydrate: true })
+      expect(input).toBeEnabled()
+
+      const file = new File(["content"], "photo.png", { type: "image/png" })
+      fireEvent.change(input, { target: { files: [file] } })
+      expect(props.onFilesSelected).toHaveBeenCalledWith([file])
+    } finally {
+      container.remove()
+    }
+  })
+
   it("associa o input de arquivo ao label e aceita múltiplas imagens", () => {
     renderUploader()
 
