@@ -3,7 +3,15 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SUPABASE_SCRIPT="$ROOT/scripts/e2e/supabase.sh"
-export E2E_WORKSPACE="${E2E_WORKSPACE:-${TMPDIR:-/tmp}/ver-o-preco-e2e-run-$$/workspace}"
+if [ "${E2E_SUPABASE_EXTERNAL:-0}" = "1" ]; then
+  export E2E_WORKSPACE="${E2E_WORKSPACE:-$ROOT/.e2e/supabase}"
+else
+  export E2E_WORKSPACE="${E2E_WORKSPACE:-${TMPDIR:-/tmp}/ver-o-preco-e2e-run-$$/workspace}"
+fi
+if [ "${E2E_REAL:-0}" = "1" ]; then
+  # Real E2E obtains its own local key in the web-server child, never here.
+  unset SUPABASE_SERVICE_ROLE_KEY SUPABASE_SECRET_KEY
+fi
 # shellcheck source=scripts/e2e/docker-runtime.sh
 . "$ROOT/scripts/e2e/docker-runtime.sh"
 managed=0
