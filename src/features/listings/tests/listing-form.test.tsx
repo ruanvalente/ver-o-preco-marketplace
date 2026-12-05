@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const actionMocks = vi.hoisted(() => ({
@@ -7,6 +7,13 @@ const actionMocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/features/listings/services/listing.actions", () => actionMocks)
+
+const storageMocks = vi.hoisted(() => ({
+  uploadListingImage: vi.fn(),
+  deleteListingImage: vi.fn(),
+}))
+
+vi.mock("@/features/listings/services/listing-storage.service", () => storageMocks)
 
 import { ListingForm } from "../components/listing-form"
 import type { Listing } from "../types/listing.types"
@@ -148,6 +155,83 @@ describe("ListingForm", () => {
       ),
     ).toBeInTheDocument()
     expect(actionMocks.createListingAction).not.toHaveBeenCalled()
+  })
+
+  it("publishes a new listing with an uploaded image", async () => {
+    actionMocks.createListingAction.mockResolvedValue({ status: "idle" })
+    const { storagePath, url } = listingFixture.images[0]
+    storageMocks.uploadListingImage.mockResolvedValue({
+      ok: true,
+      data: { storagePath, url },
+    })
+    renderCreateForm()
+    fillRequiredFields()
+    fireEvent.change(screen.getByLabelText("Imagens do anúncio"), {
+      target: { files: [new File(["image"], "photo.png", { type: "image/png" })] },
+    })
+
+    expect(await screen.findByRole("img", { name: "Imagem 1" })).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: "Publicar anúncio" }))
+
+    await waitFor(() =>
+      expect(actionMocks.createListingAction).toHaveBeenCalledTimes(1),
+    )
+    const [, formData] = actionMocks.createListingAction.mock.calls[0]
+    expect(formData.getAll("intent")).toEqual(["publish"])
+    expect(JSON.parse(formData.get("images") as string)).toEqual([
+      { storagePath, altText: null, sortOrder: 0, isPrimary: true },
+    ])
+  })
+
+  it("validates an explicit publish submit even without a click", async () => {
+    renderCreateForm()
+    fillRequiredFields()
+    const publish = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Publicar anúncio",
+    })
+
+    act(() => publish.form!.requestSubmit(publish))
+
+    expect(
+      await screen.findByText(
+        "Adicione pelo menos uma imagem para publicar o anúncio.",
+      ),
+    ).toBeInTheDocument()
+    expect(actionMocks.createListingAction).not.toHaveBeenCalled()
+  })
+
+  it("uses the safe draft default when submitted without a button", async () => {
+    actionMocks.createListingAction.mockResolvedValue({ status: "idle" })
+    renderCreateForm()
+    fillRequiredFields()
+    const title = screen.getByLabelText<HTMLInputElement>(/^Título/)
+
+    act(() => title.form!.requestSubmit())
+
+    await waitFor(() =>
+      expect(actionMocks.createListingAction).toHaveBeenCalledTimes(1),
+    )
+    const [, formData] = actionMocks.createListingAction.mock.calls[0]
+    expect(formData.getAll("intent")).toEqual(["draft"])
+  })
+
+  it("sends one publish intent for a draft that has an image", async () => {
+    actionMocks.updateListingAction.mockResolvedValue({ status: "idle" })
+    render(
+      <ListingForm mode="edit" categories={categories} listing={listingFixture} />,
+    )
+    const publish = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Publicar anúncio",
+    })
+
+    act(() => publish.form!.requestSubmit(publish))
+
+    await waitFor(() =>
+      expect(actionMocks.updateListingAction).toHaveBeenCalledTimes(1),
+    )
+    const [, formData] = actionMocks.updateListingAction.mock.calls[0]
+    expect(formData.getAll("intent")).toEqual(["publish"])
+    expect(JSON.parse(formData.get("images") as string)).toHaveLength(2)
   })
 
   it("warns about unsaved changes", () => {

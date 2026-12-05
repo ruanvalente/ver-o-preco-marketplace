@@ -5,7 +5,6 @@ import {
   useActionState,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react"
 import {
@@ -121,7 +120,6 @@ export function ListingForm({
   const [values, setValues] = useState<ListingFormValues>(initialValues)
   const [submittingIntent, setSubmittingIntent] =
     useState<ListingFormIntent | null>(null)
-  const intentInputRef = useRef<HTMLInputElement>(null)
 
   const {
     images,
@@ -175,6 +173,11 @@ export function ListingForm({
       previousState: ListingActionState,
       formData: FormData,
     ): Promise<ListingActionState> => {
+      // A submission without a button uses the safe default for this mode.
+      if (!formData.has("intent")) {
+        formData.set("intent", defaultIntent)
+      }
+
       const validation = validateListingForm(formData)
 
       if (!validation.ok) {
@@ -187,6 +190,7 @@ export function ListingForm({
         }
       }
 
+      setSubmittingIntent(validation.data.intent)
       return mode === "edit"
         ? updateListingAction(previousState, formData)
         : createListingAction(previousState, formData)
@@ -214,18 +218,6 @@ export function ListingForm({
     }
   }, [state])
 
-  useEffect(() => {
-    if (state.status !== "error") {
-      return
-    }
-
-    // After an error, the next implicit submission (Enter) falls back to the
-    // default action instead of repeating the previous click's intent.
-    if (intentInputRef.current) {
-      intentInputRef.current.value = defaultIntent
-    }
-  }, [state, defaultIntent])
-
   const errors = state.fieldErrors ?? {}
   const parsedPrice = parseListingPrice(values.price)
   const selectedCategoryName =
@@ -236,14 +228,6 @@ export function ListingForm({
     value: ListingFormValues[K],
   ) {
     setValues((current) => ({ ...current, [field]: value }))
-  }
-
-  function selectIntent(intent: ListingFormIntent) {
-    if (intentInputRef.current) {
-      intentInputRef.current.value = intent
-    }
-
-    setSubmittingIntent(intent)
   }
 
   const submitDisabled = pending || hasBlockingUploads
@@ -280,12 +264,6 @@ export function ListingForm({
         noValidate
         aria-busy={pending}
       >
-        <input
-          ref={intentInputRef}
-          type="hidden"
-          name="intent"
-          defaultValue={defaultIntent}
-        />
         <input type="hidden" name="images" value={serializedImages} />
         {listing ? (
           <input type="hidden" name="listingId" value={listing.id} />
@@ -400,10 +378,11 @@ export function ListingForm({
 
             <Button
               type="submit"
+              name="intent"
+              value={defaultIntent}
               variant={mode === "create" ? "outline" : "default"}
               disabled={submitDisabled}
               aria-busy={pending && submittingIntent === defaultIntent}
-              onClick={() => selectIntent(defaultIntent)}
             >
               {pending && submittingIntent === defaultIntent ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -416,10 +395,11 @@ export function ListingForm({
             {canPublish ? (
               <Button
                 type="submit"
+                name="intent"
+                value="publish"
                 variant={mode === "create" ? "default" : "outline"}
                 disabled={submitDisabled}
                 aria-busy={pending && submittingIntent === "publish"}
-                onClick={() => selectIntent("publish")}
               >
                 {pending && submittingIntent === "publish" ? (
                   <Loader2
