@@ -10,10 +10,19 @@ on:
 permissions:
   contents: read
 
+# Keep push, PR and manually dispatched runs from cancelling one another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SUPABASE_CLI_VERSION: "3.5.0"
+
 jobs:
   ci:
     name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     # Mesmas variáveis configuradas no projeto Vercel, lidas de GitHub
     # Secrets. PRs de fork (e do Dependabot) não recebem secrets e caem nos
@@ -66,10 +75,34 @@ jobs:
       - name: Build
         run: bun run build
 
+  e2e-infra:
+    name: E2E infrastructure harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate E2E infrastructure harness
+        shell: bash
+        run: bash scripts/e2e/supabase.test.sh 2>&1 | tee "$RUNNER_TEMP/e2e-infra.log"
+
+      - name: Upload harness diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-infra-diagnostics
+          path: ${{ runner.temp }}/e2e-infra.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   e2e:
     name: E2E (Playwright)
-    needs: ci
+    needs: e2e-infra
+    # A failed harness must fail the existing required check, not skip it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: read
 
@@ -80,6 +113,12 @@ jobs:
       E2E_WORKER_ID: "0"
 
     steps:
+      - name: Require successful infrastructure harness
+        if: needs.e2e-infra.result != 'success'
+        run: |
+          echo "::error::E2E infrastructure harness did not pass; inspect its job and diagnostics artifact."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -105,14 +144,12 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
-          version: latest
-
-      - name: Validate E2E infrastructure harness
-        run: bun run test:e2e:infra
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
       - name: Provision ephemeral Supabase
+        id: provision
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM
@@ -153,7 +190,7 @@ jobs:
           retention-days: 7
 
       - name: Teardown ephemeral Supabase
-        if: always()
+        if: always() && (steps.provision.outcome == 'success' || steps.provision.outcome == 'failure' || steps.provision.outcome == 'cancelled')
         run: bash scripts/e2e/supabase.sh stop
 
   # Issue #117 (A4): live RLS and Storage policy tests. This job provisions
@@ -168,8 +205,11 @@ jobs:
   # fails this job.
   live-policies:
     name: Live policies (Storage + realtime RLS)
-    needs: ci
+    needs: e2e-infra
+    # A failed harness must fail the existing required check, not skip it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     permissions:
       contents: read
 
@@ -180,6 +220,12 @@ jobs:
       E2E_WORKER_ID: "0"
 
     steps:
+      - name: Require successful infrastructure harness
+        if: needs.e2e-infra.result != 'success'
+        run: |
+          echo "::error::E2E infrastructure harness did not pass; inspect its job and diagnostics artifact."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -205,14 +251,12 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
-          version: latest
-
-      - name: Validate E2E infrastructure harness
-        run: bun run test:e2e:infra
+          version: ${{ env.SUPABASE_CLI_VERSION }}
 
       - name: Provision ephemeral Supabase (migrations intact)
+        id: provision
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM
@@ -274,5 +318,5 @@ jobs:
           retention-days: 7
 
       - name: Teardown ephemeral Supabase
-        if: always()
+        if: always() && (steps.provision.outcome == 'success' || steps.provision.outcome == 'failure' || steps.provision.outcome == 'cancelled')
         run: bash scripts/e2e/supabase.sh stop

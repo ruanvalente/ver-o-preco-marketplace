@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
 
-import { generateMetadata } from "@/app/(public)/products/[id]/page"
-import { getProductById } from "../services/products.service"
+import {
+  ProductDetailContent,
+  generateMetadata,
+} from "@/app/(public)/products/[id]/page"
+import { getCurrentUser } from "@/features/auth/services/session.service"
+import { getProductById, getRelatedProducts } from "../services/products.service"
 import { productDetailFixture } from "./fixtures"
 
 vi.mock("../services/products.service", () => ({
@@ -13,7 +18,27 @@ vi.mock("@/features/auth/services/session.service", () => ({
   getCurrentUser: vi.fn(),
 }))
 
+vi.mock("@/features/favorites/services/favorites.service", () => ({
+  getFavoriteProductIds: vi.fn(async () => ({ ok: true, data: [] })),
+}))
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>()
+  return { ...actual, connection: vi.fn() }
+})
+
+vi.mock("next/navigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/navigation")>()
+  return { ...actual, useRouter: () => ({ push: vi.fn() }) }
+})
+
+vi.mock("@/features/favorites/services/favorites.actions", () => ({
+  setFavoriteAction: vi.fn(async () => ({ ok: true })),
+}))
+
 const mockedGetProductById = vi.mocked(getProductById)
+const mockedGetRelatedProducts = vi.mocked(getRelatedProducts)
+const mockedGetCurrentUser = vi.mocked(getCurrentUser)
 
 const params = Promise.resolve({ id: productDetailFixture.id })
 
@@ -51,7 +76,7 @@ describe("ProductDetailPage metadata", () => {
     )
   })
 
-  it("usa a URL pública do Storage como og:image do anúncio ativo", async () => {
+  it("não emite og:image nem twitter:image para anúncio ativo sem imagem pública utilizável", async () => {
     mockedGetProductById.mockResolvedValue({
       ok: true,
       data: productDetailFixture,
@@ -59,53 +84,22 @@ describe("ProductDetailPage metadata", () => {
 
     const metadata = await generateMetadata({ params })
 
-    expect(metadata.openGraph?.images).toEqual([
-      "https://cdn.example.com/products/iphone.png",
-    ])
+    expect(metadata.openGraph?.images).toBeUndefined()
     expect(metadata.twitter).toEqual(
-      expect.objectContaining({
-        card: "summary_large_image",
-        images: ["https://cdn.example.com/products/iphone.png"],
-      }),
+      expect.objectContaining({ card: "summary" }),
     )
+    expect(metadata.twitter?.images).toBeUndefined()
+    expect(JSON.stringify(metadata)).not.toContain("og-image.png")
+    expect(JSON.stringify(metadata)).not.toContain("/api/listing-images")
     expect(metadata.alternates?.canonical).toBe(
       "https://veropreco.exemplo.com/products/11111111-1111-4111-8111-111111111111",
     )
     expect(metadata.openGraph?.url).toBe(
       "https://veropreco.exemplo.com/products/11111111-1111-4111-8111-111111111111",
     )
-    expect(JSON.stringify(metadata.openGraph?.images)).not.toContain(
-      "/api/listing-images",
-    )
   })
 
-  it("usa a imagem de marca como og:image quando não há URL pública", async () => {
-    mockedGetProductById.mockResolvedValue({
-      ok: true,
-      data: {
-        ...productDetailFixture,
-        image: productDetailFixture.image
-          ? { ...productDetailFixture.image, publicUrl: null }
-          : null,
-        images: productDetailFixture.images.map((image) => ({
-          ...image,
-          publicUrl: null,
-        })),
-      },
-    })
-
-    const metadata = await generateMetadata({ params })
-
-    expect(metadata.openGraph?.images).toEqual(["/og-image.png"])
-    expect(metadata.twitter).toEqual(
-      expect.objectContaining({
-        card: "summary_large_image",
-        images: ["/og-image.png"],
-      }),
-    )
-  })
-
-  it("usa a imagem de marca como og:image quando o anúncio não tem imagens", async () => {
+  it("não emite og:image quando o anúncio não tem imagens", async () => {
     mockedGetProductById.mockResolvedValue({
       ok: true,
       data: {
@@ -117,7 +111,35 @@ describe("ProductDetailPage metadata", () => {
 
     const metadata = await generateMetadata({ params })
 
-    expect(metadata.openGraph?.images).toEqual(["/og-image.png"])
+    expect(metadata.openGraph?.images).toBeUndefined()
+    expect(metadata.twitter).toEqual(
+      expect.objectContaining({ card: "summary" }),
+    )
+    expect(JSON.stringify(metadata)).not.toContain("og-image.png")
+  })
+
+  it("emite JSON-LD sem image para o anúncio ativo", async () => {
+    mockedGetProductById.mockResolvedValue({
+      ok: true,
+      data: productDetailFixture,
+    })
+    mockedGetRelatedProducts.mockResolvedValue({ ok: true, data: [] })
+    mockedGetCurrentUser.mockResolvedValue(null)
+
+    render(await ProductDetailContent({ params }))
+
+    await screen.findByRole("heading", {
+      level: 1,
+      name: productDetailFixture.title,
+    })
+
+    const script = document.querySelector('script[type="application/ld+json"]')
+
+    expect(script).not.toBeNull()
+    const jsonLd = JSON.parse(script?.textContent ?? "")
+
+    expect(jsonLd).not.toHaveProperty("image")
+    expect(JSON.stringify(jsonLd)).not.toContain("og-image.png")
   })
 
   it("usa um título de não encontrado para anúncios inexistentes ou inativos", async () => {

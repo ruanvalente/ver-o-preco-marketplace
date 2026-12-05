@@ -101,6 +101,7 @@ async function main(): Promise<void> {
         referenced: result.referenced,
         orphans: result.orphans,
         skippedRecent: result.skippedRecent,
+        revalidatedSkipped: result.revalidatedSkipped,
         deleted: result.deleted,
         failed: result.failed,
       },

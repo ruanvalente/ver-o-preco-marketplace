@@ -27,7 +27,21 @@ cleanup_temp_files() {
     [ -z "$file" ] || rm -f -- "$file"
   done
 }
-trap cleanup_temp_files EXIT
+phase=""
+phase_started=0
+phase_begin() {
+  phase="$1"
+  phase_started="$SECONDS"
+}
+phase_end() {
+  local status="$1"
+  if [ -n "$phase" ] && { [ "${GITHUB_ACTIONS:-}" = true ] || [ "${E2E_PHASE_TIMINGS:-}" = 1 ]; }; then
+    printf 'e2e_provision phase=%s duration_s=%d exit_code=%d\n' \
+      "$phase" "$((SECONDS - phase_started))" "$status" >&2
+  fi
+  phase=""
+}
+trap 'phase_end "$?"; cleanup_temp_files' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -126,6 +140,7 @@ case "${1:-}" in
     redact_diagnostics
     ;;
   setup)
+    phase_begin runtime_checks
     require_command supabase
     require_command curl
     e2e_ensure_docker_runtime
@@ -133,8 +148,12 @@ case "${1:-}" in
     if [ -n "${SUPABASE_URL:-}" ] && ! is_local_url "$SUPABASE_URL"; then echo "Recusando endpoint Supabase não-local." >&2; exit 1; fi
     case "$RUN_ID" in *[!A-Za-z0-9.-]*) echo "E2E_RUN_ID inválido." >&2; exit 1 ;; esac
     case "$WORKER_ID" in *[!A-Za-z0-9.-]*) echo "E2E_WORKER_ID inválido." >&2; exit 1 ;; esac
+    phase_end 0
+    phase_begin stale_cleanup
     remove_stale_project_containers
     remove_owned_workspace
+    phase_end 0
+    phase_begin workspace_prepare
     workspace_is_allowed || { echo "Workspace E2E fora das raízes permitidas." >&2; exit 1; }
     WORKSPACE="$CANONICAL_WORKSPACE"
     mkdir -p "$WORKSPACE/supabase/migrations"
@@ -176,6 +195,8 @@ EOF
     compgen -G "$WORKSPACE/supabase/migrations/*.sql" >/dev/null || { echo "Nenhuma migration E2E copiada." >&2; exit 1; }
     test -s "$WORKSPACE/supabase/seed.sql" || { echo "Seed E2E ausente." >&2; exit 1; }
     test -s "$WORKSPACE/e2e-password" || { echo "Senha do seed E2E ausente." >&2; exit 1; }
+    phase_end 0
+    phase_begin stack_start
     START_LOG="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-supabase-start.XXXXXX")"
     register_temp_file "$START_LOG"
     if (cd "$WORKSPACE" && supabase start >"$START_LOG" 2>&1); then
@@ -189,9 +210,16 @@ EOF
     fi
     # The successful start summary can contain local keys too.
     rm -f -- "$START_LOG"
+    phase_end 0
+    phase_begin initial_readiness
     wait_for_local_supabase
+    phase_end 0
+    phase_begin local_reset
     (cd "$WORKSPACE" && supabase db reset --yes)
+    phase_end 0
+    phase_begin post_reset_readiness
     wait_for_local_supabase
+    phase_end 0
     ;;
   stop)
     require_command supabase
