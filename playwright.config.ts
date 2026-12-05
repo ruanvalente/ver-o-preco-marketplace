@@ -49,7 +49,7 @@ export default defineConfig({
   webServer: {
     // Exercise the same production server in local and CI runs. Four dev
     // workers trigger concurrent on-demand compilation and obscure API health.
-    command: "bun run build && bun run start -- -H localhost -p 3000",
+    command: "bun run build && bash scripts/e2e/start-web-server.sh",
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

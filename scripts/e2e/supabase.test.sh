@@ -386,4 +386,5 @@ redacted="$(bash "$ROOT/scripts/e2e/supabase.sh" redact <"$TMP/redaction-input")
   ! grep -Fq "$secret" <<<"$redacted"
 done
 grep -q 'diagnostic: keep this context' <<<"$redacted"
+bash "$ROOT/scripts/e2e/start-web-server.test.sh"
 echo "supabase.sh harness: ok"
