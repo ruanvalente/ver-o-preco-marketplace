@@ -90,9 +90,11 @@ Docker-compatible já disponível no runner. O ambiente é criado com o namespac
 `e2e_<github.run_id>_<worker_id>`, populado pelo seed local e removido em
 `if: always()`. O app roda via build/start e artifacts do Playwright são
 retidos por sete dias.
-Após o provisionamento, a CI também executa a matriz SQL diretamente no
-contêiner PostgreSQL local, antes do Playwright (que a repete no modo
-`E2E_SUPABASE_EXTERNAL=1`). A transação do INSERT `service_role` é revertida.
+O job `e2e` instala Chromium para os perfis desktop e mobile. A matriz
+`scripts/e2e/privileges.sql` roda uma única vez nesse stack, dentro de
+`scripts/e2e/run.sh`, inclusive em `E2E_SUPABASE_EXTERNAL=1`. Se a matriz
+falhar, o runner não inicia o Playwright. A transação do INSERT
+`service_role` é revertida.
 
 `realtime.messages` já tem RLS habilitado pela própria extensão, e o
 `postgres` não pode alterar essa tabela gerenciada (dono
@@ -103,10 +105,19 @@ efêmero, sem nenhum strip, e o guarda SQL de live-policies prova que o
 RLS está habilitado lendo o catálogo (`relrowsecurity`), em vez de
 tentar ativá-lo.
 
-O job `live-policies` roda `bun run test:e2e:live` no ambiente efêmero.
-Ele valida downloads no bucket privado de fotos de anúncios, o acesso ao
-Storage de chat e avatares e a entrega de mensagens via Realtime. O teste
-envia a mensagem após o evento de prontidão de Postgres Changes.
+O job `live-policies` tem um stack efêmero independente. Ele executa
+`scripts/e2e/privileges.sql` e `scripts/e2e/live-policies.sql` antes de rodar
+`bun run test:e2e:live`. A suíte usa as fixtures de requisição do Playwright
+e o cliente Supabase, sem instalar ou iniciar Chromium. Ela valida downloads
+no bucket privado de fotos de anúncios, o acesso ao Storage de chat e
+avatares e a entrega de mensagens via Realtime. O teste envia a mensagem
+após o evento de prontidão de Postgres Changes.
+
+Para comparar a otimização da #159, use execuções verdes com o mesmo tipo
+de evento e condições de cache comparáveis. Compare separadamente a
+duração do Live Policies e o tempo total da CI: remover a instalação do
+navegador desse job não garante ganho equivalente no tempo total se o E2E
+continuar sendo o job mais demorado.
 
 ## Segurança e isolamento
 
