@@ -2,6 +2,7 @@ import { expect, type Browser, type BrowserContext, type Page } from "@playwrigh
 
 import { e2e, seedProductTitle } from "../fixtures";
 import { e2ePassword } from "../e2e-password";
+import { installSupabaseSessionCookies } from "../supabase-session-cookies";
 
 // Lazy on purpose, same as e2e/favorites/favorites.spec.ts: reading the
 // password at module load would fail `playwright test --list` before the
@@ -83,10 +84,7 @@ async function createThirdPartyContext(
     }
     return signin.json() as Promise<Record<string, unknown>>;
   }, { url, key, email, password: password() });
-  const storageKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
-  await page.evaluate(({ storageKey, session }) => {
-    localStorage.setItem(storageKey, JSON.stringify(session));
-  }, { storageKey, session });
+  await installSupabaseSessionCookies(context, url, session);
   await page.close();
   return context;
 }
@@ -156,7 +154,7 @@ e2e.describe("chat por anúncio", () => {
   );
 
   e2e(
-    "retorna 404 para quem não participa da conversa",
+    "mostra página não encontrada para quem não participa da conversa",
     async ({ buyerContext, browser }, testInfo) => {
       const conversationUrl = await openConversationAsBuyer(
         buyerContext,
@@ -169,8 +167,17 @@ e2e.describe("chat por anúncio", () => {
 
       try {
         const page = await thirdPartyContext.newPage();
-        const response = await page.goto(conversationUrl);
-        expect(response?.status()).toBe(404);
+        await page.goto(conversationUrl);
+        // notFound() runs after the Suspense boundary starts streaming, so
+        // the response keeps status 200; assert the rendered UI instead.
+        await expect(
+          page.getByRole("heading", { name: "Página não encontrada" }),
+        ).toBeVisible();
+        expect(page.url()).toBe(conversationUrl);
+        await expect(page.getByLabel("Escreva sua mensagem")).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Enviar mensagem" }),
+        ).toHaveCount(0);
       } finally {
         await thirdPartyContext.close();
       }
