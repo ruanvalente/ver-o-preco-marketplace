@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 
 import { e2e } from "../fixtures";
-import { uploadListingImage } from "./helpers";
+import { isListingImageUpload, uploadListingImage } from "./helpers";
 
 e2e.describe("upload de imagens do anúncio", () => {
   e2e(
@@ -24,6 +24,30 @@ e2e.describe("upload de imagens do anúncio", () => {
           .first()
           .locator("span", { hasText: "Principal" }),
       ).toBeVisible();
+    },
+  );
+
+  e2e(
+    "só libera a seleção após carregar o JavaScript do formulário",
+    async ({ sellerContext }, testInfo) => {
+      const page = await sellerContext.newPage();
+      const scripts = Promise.withResolvers<void>();
+      await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async (route) => {
+        await scripts.promise;
+        await route.continue();
+      });
+
+      try {
+        await page.goto("/listings/new", { waitUntil: "commit" });
+        await expect(page.locator("#images")).toBeDisabled();
+        await expect(
+          page.getByText("Preparando seleção de imagens…"),
+        ).toBeVisible();
+      } finally {
+        scripts.resolve();
+      }
+
+      await uploadListingImage(page, testInfo.parallelIndex);
     },
   );
 
@@ -78,7 +102,13 @@ e2e.describe("upload de imagens do anúncio", () => {
     );
 
     await page.goto("/listings/new");
-    await page.locator("#images").setInputFiles({
+    const picker = page.locator("#images");
+    await expect(picker).toBeEnabled();
+    let uploadRequests = 0;
+    page.on("request", (request) => {
+      if (isListingImageUpload(request)) uploadRequests++;
+    });
+    await picker.setInputFiles({
       name: "nota.txt",
       mimeType: "text/plain",
       buffer: Buffer.from("isto não é uma imagem"),
@@ -88,5 +118,6 @@ e2e.describe("upload de imagens do anúncio", () => {
       page.getByText("Formato não suportado. Use JPG, PNG ou WebP."),
     ).toBeVisible();
     await expect(images.locator("li")).toHaveCount(0);
+    expect(uploadRequests).toBe(0);
   });
 });

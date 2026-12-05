@@ -1,6 +1,7 @@
 "use client"
 
 import Image from "next/image"
+import { useSyncExternalStore } from "react"
 import {
   AlertCircle,
   ArrowDown,
@@ -38,6 +39,11 @@ type ImageUploaderProps = {
   onClearError: () => void
 }
 
+// The browser must not open the picker before React can handle its change event.
+const subscribeToHydration = () => () => {}
+const getClientReady = () => true
+const getServerReady = () => false
+
 function imageLabel(image: ManagedListingImage, index: number): string {
   return image.altText.trim() || `Imagem ${index + 1}`
 }
@@ -63,6 +69,12 @@ export function ImageUploader({
   onSetPrimary,
   onClearError,
 }: ImageUploaderProps) {
+  const isPickerReady = useSyncExternalStore(
+    subscribeToHydration,
+    getClientReady,
+    getServerReady,
+  )
+  const pickerDisabled = !isPickerReady || isUploading
   const progressPercent = uploadProgress
     ? Math.round((uploadProgress.completed / uploadProgress.total) * 100)
     : 0
@@ -81,8 +93,10 @@ export function ImageUploader({
         <label
           htmlFor={id}
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-container-low px-6 py-8 text-center transition-colors",
-            "hover:border-primary/50 hover:bg-primary-muted/40",
+            "flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-surface-container-low px-6 py-8 text-center transition-colors",
+            pickerDisabled
+              ? "cursor-not-allowed"
+              : "cursor-pointer hover:border-primary/50 hover:bg-primary-muted/40",
             "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
           )}
         >
@@ -97,7 +111,11 @@ export function ImageUploader({
             )}
           </span>
           <span className="text-sm font-semibold text-foreground">
-            {isUploading ? "Enviando imagens…" : "Adicionar imagens"}
+            {!isPickerReady
+              ? "Preparando seleção de imagens…"
+              : isUploading
+                ? "Enviando imagens…"
+                : "Adicionar imagens"}
           </span>
           <span className="text-label-sm text-muted-foreground">
             Selecione até 8 arquivos JPG, PNG ou WebP
@@ -107,7 +125,7 @@ export function ImageUploader({
             type="file"
             accept={LISTING_IMAGE_ACCEPT}
             multiple
-            disabled={isUploading}
+            disabled={pickerDisabled}
             className="sr-only"
             onChange={(event) => {
               const files = Array.from(event.target.files ?? [])
