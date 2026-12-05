@@ -16,6 +16,14 @@ export function namespacedEntity(entity: string, parallelIndex: number): string 
   return `${e2eNamespace(parallelIndex)}_${entity}`;
 }
 
+export function seedProductTitle(parallelIndex: number): string {
+  return `E2E product ${e2eNamespace(parallelIndex)}`;
+}
+
+export function seedCategoryName(parallelIndex: number): string {
+  return `E2E Catalog ${e2eNamespace(parallelIndex)}`;
+}
+
 export function syntheticUpload(parallelIndex: number): {
   name: string;
   mimeType: string;
