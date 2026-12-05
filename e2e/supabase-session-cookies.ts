@@ -1,5 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 
+import { resolveE2EAppOrigin } from "./app-origin";
+
 // @supabase/ssr stores the browser session in cookies, not in browser
 // storage: the server client reads the same cookies, so a session injected
 // into browser storage is invisible to the server (and that storage throws
@@ -55,7 +57,7 @@ export async function installSupabaseSessionCookies(
   supabaseUrl: string,
   session: SupabaseSession,
 ): Promise<void> {
-  const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000";
+  const origin = resolveE2EAppOrigin();
   const cookies = chunkSupabaseSessionCookie(
     supabaseSessionCookieName(supabaseUrl),
     session,

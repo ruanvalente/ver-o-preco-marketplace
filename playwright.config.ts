@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000";
+import { resolveE2EAppOrigin } from "./e2e/app-origin";
+
+const baseURL = resolveE2EAppOrigin();
 const isRealE2E = process.env.E2E_REAL === "1";
 
 if (isRealE2E) {
@@ -47,7 +49,7 @@ export default defineConfig({
   webServer: {
     // Exercise the same production server in local and CI runs. Four dev
     // workers trigger concurrent on-demand compilation and obscure API health.
-    command: "bun run build && bun run start -- -H 127.0.0.1 -p 3000",
+    command: "bun run build && bun run start -- -H localhost -p 3000",
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,
