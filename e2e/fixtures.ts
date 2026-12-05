@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { e2ePassword } from "./e2e-password";
+import { installSupabaseSessionCookies } from "./supabase-session-cookies";
 
 export const e2eNamespace = (parallelIndex: number) => [
   "e2e",
@@ -109,8 +110,7 @@ async function createAuthenticatedState(
         if (!response.ok) throw new Error(`Supabase E2E sign-in failed (${response.status}).`);
         return response.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number; expires_at?: number; token_type: string; user: unknown }>;
       }, { url, key, email });
-      const storageKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
-      await page.evaluate(({ storageKey, session }) => localStorage.setItem(storageKey, JSON.stringify(session)), { storageKey, session });
+      await installSupabaseSessionCookies(context, url, session);
       await context.storageState({ path });
       await page.close();
       // Playwright fixture callbacks are not React hooks.
