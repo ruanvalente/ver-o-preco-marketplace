@@ -31,13 +31,11 @@ export const metadata: Metadata = {
     locale: "pt_BR",
     siteName: "Ver-o-Preço",
     type: "website",
-    images: ["/og-image.png"],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: siteTitle,
     description: siteDescription,
-    images: ["/og-image.png"],
   },
   robots: {
     index: true,
