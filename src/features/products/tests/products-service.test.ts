@@ -165,7 +165,7 @@ describe("products.service", () => {
       })
     })
 
-    it("resolves the public Storage URL for stored product images", async () => {
+    it("does not resolve a public Storage URL for stored product images", async () => {
       const storagePath = `${productId}/photo.png`
       fromMock.mockReturnValue(createQuery({
         data: {
@@ -181,10 +181,11 @@ describe("products.service", () => {
         ok: true,
         data: {
           image: {
-            publicUrl: `https://cdn.example.com/${storagePath}`,
+            publicUrl: null,
           },
         },
       })
+      expect(getPublicUrlMock).not.toHaveBeenCalled()
     })
 
     it("does not query the database when the id is not a UUID", async () => {

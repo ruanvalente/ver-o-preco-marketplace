@@ -24,7 +24,6 @@ export const metadata: Metadata = {
     locale: "pt_BR",
     siteName: "Ver-o-Preço",
     type: "website",
-    images: ["/og-image.png"],
   },
 }
 

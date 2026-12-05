@@ -36,25 +36,12 @@ function failure<T>(context: string, error: unknown): ServiceResult<T> {
 }
 
 function createMapperOptions(): MapProductOptions {
-  const supabase = getPublicSupabaseClient()
-
   return {
     referenceDate: new Date().toISOString(),
     resolveImageUrl: getListingImageUrl,
-    // Só caminhos relativos de Storage têm URL pública direta.
-    resolvePublicImageUrl: (storagePath: string) => {
-      if (
-        !storagePath ||
-        storagePath.startsWith("/") ||
-        /^https?:\/\//i.test(storagePath)
-      ) {
-        return null
-      }
-
-      return supabase.storage
-        .from("product-images")
-        .getPublicUrl(storagePath).data.publicUrl
-    },
+    // Sem resolver de URL pública: o bucket é privado desde a migration
+    // 0025 e `getPublicUrl` gera a URL do endpoint público legado, que
+    // rejeita essas URLs. Sem ele, `publicUrl` fica `null`.
   }
 }
 
