@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "E2E infrastructure harness failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/ver-o-preco-e2e-test.XXXXXX")"
 trap 'rm -rf "$TMP" "${EXTERNAL:-}"' EXIT INT TERM
@@ -18,7 +19,14 @@ case "${1:-}" in
     # the workspace copy must never contain it.
     ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
      test -s supabase/seed.sql
-     [ -z "${FAKE_START_SLEEP:-}" ] || sleep "$FAKE_START_SLEEP"
+    if [ -n "${FAKE_START_BARRIER:-}" ]; then
+      touch "$FAKE_START_BARRIER.ready"
+      for ((attempt=0; attempt<200; attempt++)); do
+        [ ! -e "$FAKE_START_BARRIER.release" ] || break
+        sleep 0.1
+      done
+      test -e "$FAKE_START_BARRIER.release"
+    fi
     printf '%s\n' 'Publishable | sb_publishable_fake' 'Secret | sb_secret_fake' 'Authorization: Bearer eyJabc.def.ghi' 'diagnostic: container did not start'
     exit "${FAKE_START_STATUS:-0}" ;;
   status) printf 'export API_URL="%s"\nexport ANON_KEY="sb_publishable_fake-key"\n' "${FAKE_API_URL:-http://127.0.0.1:54321}" ;;
@@ -74,7 +82,7 @@ assert_no_temp_files() {
 }
 run_setup() {
   local status=0
-  E2E_READINESS_TIMEOUT=5 E2E_WORKSPACE="${E2E_WORKSPACE:-$TEST_WORKSPACE}" \
+  E2E_READINESS_TIMEOUT="${E2E_READINESS_TIMEOUT:-5}" E2E_WORKSPACE="${E2E_WORKSPACE:-$TEST_WORKSPACE}" \
     bash "$ROOT/scripts/e2e/supabase.sh" setup || status=$?
   assert_no_temp_files
   return "$status"
@@ -211,10 +219,8 @@ test "$(grep -c 'http_code=' "$FAKE_CURL_LOG")" -eq 2
 # Timeout/diagnostic failure and exact start exit code.
 printf '%s\n' 503 >"$TMP/codes"
 if FAKE_HTTP_CODES_FILE="$TMP/codes" E2E_READINESS_TIMEOUT=1 run_setup >"$TMP/timeout" 2>&1; then exit 1; fi
-set +e
-FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1
-status=$?
-set -e
+status=0
+FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1 || status=$?
 test "$status" -eq 37
 assert_no_temp_files
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/fail"
@@ -346,18 +352,30 @@ grep -q 'diagnostic: container did not start' "$TMP/fail"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/fail"
 
 # SIGTERM during startup still runs the EXIT cleanup trap.
-set +e
-mkdir -p "$TMP/ver-o-preco-signal"
-FAKE_START_SLEEP=30 E2E_WORKSPACE="$TMP/ver-o-preco-signal/workspace" \
-  bash "$ROOT/scripts/e2e/supabase.sh" setup >"$TMP/signal" 2>&1 &
-setup_pid=$!
-sleep 1
-kill -TERM "$setup_pid"
-wait "$setup_pid"
-signal_status=$?
-set -e
-test "$signal_status" -eq 143
-assert_no_temp_files
+(
+  mkdir -p "$TMP/ver-o-preco-signal"
+  barrier="$TMP/signal-start"
+  FAKE_START_BARRIER="$barrier" E2E_WORKSPACE="$TMP/ver-o-preco-signal/workspace" \
+    bash "$ROOT/scripts/e2e/supabase.sh" setup >"$TMP/signal" 2>&1 &
+  setup_pid=$!
+  trap 'touch "$barrier.release"; kill "$setup_pid" 2>/dev/null || true; wait "$setup_pid" 2>/dev/null || true' EXIT
+  for ((attempt=0; attempt<200; attempt++)); do
+    [ ! -e "$barrier.ready" ] || break
+    sleep 0.1
+  done
+  if [ ! -e "$barrier.ready" ]; then
+    printf 'Fake Supabase CLI never reached the startup barrier.\n' >&2
+    exit 1
+  fi
+  kill -TERM "$setup_pid"
+  # Bash handles SIGTERM after the foreground CLI returns.
+  touch "$barrier.release"
+  signal_status=0
+  wait "$setup_pid" || signal_status=$?
+  trap - EXIT
+  test "$signal_status" -eq 143
+  assert_no_temp_files
+)
 
 # Every supported diagnostic credential form is redacted, while surrounding
 # non-sensitive context remains available.
