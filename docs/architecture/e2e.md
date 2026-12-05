@@ -64,6 +64,19 @@ o GoTrue falhar ao autenticar por password com erro de schema.
 
 ## CI
 
+O harness com stubs roda uma vez, em paralelo ao check de código, sem subir
+Docker nem baixar o Supabase CLI. E2E e Live Policies bloqueiam se o harness
+falhar. Em caso de falha, baixe `e2e-infra-diagnostics` na página da execução
+para ver o código de saída e a linha reportada pelo harness. Para falhas de
+navegador, consulte os artefatos Playwright existentes. Se a causa for
+transitória, use **Re-run failed jobs** na mesma execução do GitHub Actions,
+ou `gh run rerun RUN_ID --failed` com a sua sessão autenticada.
+
+A versão do Supabase CLI fica fixa em `SUPABASE_CLI_VERSION` no workflow.
+Ao atualizar o pin, valide os dois jobs com Supabase efêmero antes de merge.
+As metas e o protocolo de comparativo estão no
+[plano da issue #155](../plans/031-issue-155-ci-reliability.md).
+
 O job `e2e` usa `ubuntu-latest`, `supabase/setup-cli` e o runtime
 Docker-compatible já disponível no runner. O ambiente é criado com o namespace
 `e2e_<github.run_id>_<worker_id>`, populado pelo seed local e removido em
