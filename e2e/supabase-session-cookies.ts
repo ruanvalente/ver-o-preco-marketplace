@@ -59,6 +59,6 @@ export async function installSupabaseSessionCookies(
   const cookies = chunkSupabaseSessionCookie(
     supabaseSessionCookieName(supabaseUrl),
     session,
-  ).map((cookie) => ({ ...cookie, url: origin, path: "/" }));
+  ).map((cookie) => ({ ...cookie, url: origin }));
   await context.addCookies(cookies);
 }
