@@ -135,3 +135,12 @@ O teardown encerra e remove o workspace efêmero inteiro (`supabase stop` e
 remoção de `.e2e/supabase`), portanto usuários, perfis, listings, Storage,
 favoritos, conversas e mensagens não sobrevivem. Isso é deliberadamente
 apenas local/CI; não há DROP/TRUNCATE nem escrita MCP remota.
+
+## Chave de servidor no E2E de navegador
+
+O upload de anúncios usa a rota real com o bucket privado. No modo
+`E2E_REAL=1`, o processo que inicia o Next.js lê a chave de servidor somente
+da instância efêmera cujo endpoint corresponde ao Supabase local configurado.
+A chave não é passada ao build, aos workers do Playwright, ao navegador,
+ao ambiente do workflow ou aos artefatos. O job Live Policies permanece
+separado.
