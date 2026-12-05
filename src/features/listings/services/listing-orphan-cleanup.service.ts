@@ -25,6 +25,13 @@ import {
  * uma nova tentativa de criação ainda possa reaproveitá-los e para que um
  * upload em andamento não seja apagado no meio do caminho.
  *
+ * Antes de remover cada lote, os caminhos do lote são revalidados contra
+ * `product_images`: só os ainda não referenciados são removidos. Isso
+ * fecha a janela entre a varredura inicial e a deleção, na qual uma nova
+ * tentativa de criação poderia reaproveitar um upload antigo. Resta uma
+ * janela residual de milissegundos entre a revalidação e a remoção (TOCTOU);
+ * o período de carência segue como segunda defesa para uploads recentes.
+ *
  * A varredura precisa enxergar o bucket inteiro, o que um cliente de
  * usuário não consegue (as policies de Storage restringem cada usuário à
  * própria pasta). Ela roda com o cliente de service role, somente através
@@ -57,6 +64,13 @@ export type ListingDatabase = {
       range: (
         from: number,
         to: number,
+      ) => PromiseLike<{
+        data: { storage_path: string | null }[] | null
+        error: unknown
+      }>
+      in: (
+        column: string,
+        values: readonly string[],
       ) => PromiseLike<{
         data: { storage_path: string | null }[] | null
         error: unknown
@@ -189,6 +203,38 @@ export async function listReferencedListingImagePaths(
   }
 
   return paths
+}
+
+/**
+ * Releitura dos caminhos de um lote em `product_images`.
+ *
+ * Usada imediatamente antes de remover um lote, para fechar a janela entre
+ * a varredura inicial e a deleção: um caminho referenciado depois do
+ * snapshot não pode ser removido. Falha fechada: erro aqui aborta o run
+ * em vez de deletar sem revalidar.
+ */
+export async function listReferencedListingImagePathsFor(
+  client: OrphanCleanupClient,
+  paths: readonly string[],
+): Promise<string[]> {
+  if (paths.length === 0) {
+    return []
+  }
+
+  const { data, error } = await client
+    .from("product_images")
+    .select("storage_path")
+    .in("storage_path", paths)
+
+  if (error) {
+    throw new Error("Não foi possível revalidar as imagens referenciadas.", {
+      cause: error,
+    })
+  }
+
+  return (data ?? [])
+    .map((row) => row.storage_path)
+    .filter((path): path is string => !!path && !isExternalStoragePath(path))
 }
 
 /**
@@ -344,6 +390,7 @@ export type CleanupOrphanListingImagesResult = {
   referenced: number
   orphans: number
   skippedRecent: number
+  revalidatedSkipped: number
   deleted: string[]
   failed: string[]
   dryRun: boolean
@@ -353,7 +400,10 @@ export type CleanupOrphanListingImagesResult = {
  * Varre o bucket e remove os órfãos mais velhos que o período de carência.
  *
  * Em `dryRun` (padrão) nada é removido: o retorno lista o que seria
- * apagado, para conferência antes de rodar com `--apply`.
+ * apagado, para conferência antes de rodar com `--apply`. Com `--apply`,
+ * cada lote é revalidado contra `product_images` imediatamente antes da
+ * remoção; se a revalidação falhar, o run é abortado sem remover nada
+ * daquele lote em diante.
  */
 export async function cleanupOrphanListingImages(
   client: OrphanCleanupClient,
@@ -381,6 +431,7 @@ export async function cleanupOrphanListingImages(
     referenced: referenced.length,
     orphans: orphans.length,
     skippedRecent,
+    revalidatedSkipped: 0,
     deleted: [],
     failed: [],
     dryRun,
@@ -395,9 +446,19 @@ export async function cleanupOrphanListingImages(
 
   for (let index = 0; index < toDelete.length; index += batchSize) {
     const batch = toDelete.slice(index, index + batchSize)
+    const referencedNow = new Set(
+      await listReferencedListingImagePathsFor(client, batch),
+    )
+    const stillOrphan = batch.filter((path) => !referencedNow.has(path))
+    result.revalidatedSkipped += batch.length - stillOrphan.length
+
+    if (stillOrphan.length === 0) {
+      continue
+    }
+
     const removal = await removeListingImagePathsWithRetry(
       (paths) => bucket.remove(paths),
-      batch,
+      stillOrphan,
       { sleep: options.sleep },
     )
     result.deleted.push(...removal.removed)
