@@ -187,13 +187,14 @@ product_images
 └── created_at
 ```
 
-Images live in the public `product-images` bucket. `0016_product_images_bucket_limits.sql`
-hardens the bucket with `file_size_limit = 5242880` (5 MB) and
+Images live in the private `product-images` bucket.
+`0016_product_images_bucket_limits.sql` configures
+`file_size_limit = 5242880` (5 MB) and
 `allowed_mime_types = ['image/jpeg','image/jpg','image/png','image/webp']`.
-INSERT/UPDATE policies require the seller's own top-level folder
-(`<auth.uid()>/...`) and an allowed image extension; SELECT remains public for
-catalog reads, and DELETE stays owner-folder scoped for legacy cleanup. A
-partial unique index guarantees at most one primary image per product.
+Migration 0025 allows downloads of images linked to active listings by
+their owning sellers. Owners can also download and remove files from their
+folders. Migration 0024 reserves uploads for the validated application route.
+A partial unique index guarantees at most one primary image per product.
 
 Image sets are replaced through `replace_product_images(UUID, JSONB)` from
 `migrations/0004_listing_images.sql`. The function runs as
@@ -244,11 +245,12 @@ psql "$DATABASE_URL" -f migrations/0013_full_text_search.sql
 # Qualify the matches CTE columns in both search RPCs (after 0013).
 psql "$DATABASE_URL" -f migrations/0014_fix_search_ambiguous_id.sql
 
-# Development seed (requires at least one profile).
+# Development seed (creates its own demo seller; no profile required).
 psql "$DATABASE_URL" -f seeds/0001_products.sql
 ```
 
-The seed is idempotent and attaches demo listings to the oldest profile. It
+The seed is idempotent and attaches demo listings to a dedicated demo user
+(demo@example.test) created by the seed itself. It
 uses local images under `public/products/` so the catalog works without
 uploading files to Storage.
 
@@ -268,7 +270,9 @@ chat-images
 
 ### Product Images
 
-Used by public listings.
+The application downloads files through `GET /api/listing-images` with the
+caller's session, so each application request can evaluate the Storage RLS
+policies. See [ADR-0013](../adr/0013-protect-listing-image-reads.md).
 
 ### Avatars
 
@@ -530,7 +534,7 @@ then declares only the operations used by the app:
 
 | Object | anon | authenticated | service_role |
 | --- | --- | --- | --- |
-| profiles | SELECT | SELECT, INSERT, UPDATE | none |
+| profiles | SELECT (id, display_name, avatar_path, location, created_at, updated_at) | SELECT (same columns), INSERT, UPDATE | none |
 | categories | SELECT | SELECT | none |
 | products, product_images | SELECT | SELECT, INSERT, UPDATE, DELETE | none |
 | favorites | none | SELECT, INSERT, DELETE | none |
@@ -547,6 +551,14 @@ or RLS policies. Future tables and sequences must declare grants in their own
 migrations. Default ACLs are intentionally left alone: they are owner-specific
 and may differ between hosted and local installations. A new object must not
 depend on inherited default privileges.
+
+Since migration 0023 (`#121`), `profiles` SELECT is granted per column
+instead of at table level: the "Anyone can read public profiles" policy
+still allows all rows, but the Data API can only return the six public
+columns listed above. A column added later has no grant and is not readable
+until a migration explicitly grants it. Never re-grant table-level SELECT
+on `profiles` to `anon` or `authenticated` — that would silently reopen
+every column, including future ones.
 
 ## 19. Indexing
 

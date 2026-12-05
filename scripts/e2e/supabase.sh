@@ -27,7 +27,21 @@ cleanup_temp_files() {
     [ -z "$file" ] || rm -f -- "$file"
   done
 }
-trap cleanup_temp_files EXIT
+phase=""
+phase_started=0
+phase_begin() {
+  phase="$1"
+  phase_started="$SECONDS"
+}
+phase_end() {
+  local status="$1"
+  if [ -n "$phase" ] && { [ "${GITHUB_ACTIONS:-}" = true ] || [ "${E2E_PHASE_TIMINGS:-}" = 1 ]; }; then
+    printf 'e2e_provision phase=%s duration_s=%d exit_code=%d\n' \
+      "$phase" "$((SECONDS - phase_started))" "$status" >&2
+  fi
+  phase=""
+}
+trap 'phase_end "$?"; cleanup_temp_files' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -121,36 +135,12 @@ remove_stale_project_containers() {
   supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
   supabase stop --project-id "$PROJECT_ID" --no-backup --yes >/dev/null 2>&1 || true
 }
-prepare_ci_migration_copy() {
-  [[ "${E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE:-0}" == "1" ]] || return 0
-
-  local migration_file="$WORKSPACE/supabase/migrations/0007_chat.sql"
-  local statement="ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;"
-  local occurrences filtered_file
-
-  [ -f "$migration_file" ] || {
-    echo "Migration 0007_chat.sql ausente na cópia E2E." >&2
-    return 1
-  }
-  occurrences="$(grep -Fxc "$statement" "$migration_file" || true)"
-  [[ "$occurrences" == "1" ]] || {
-    echo "Esperava exatamente uma instrução RLS gerenciada na cópia E2E; encontrei $occurrences." >&2
-    return 1
-  }
-
-  filtered_file="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-migration.XXXXXX")"
-  register_temp_file "$filtered_file"
-  awk -v statement="$statement" '$0 != statement' "$migration_file" >"$filtered_file"
-  cat "$filtered_file" >"$migration_file"
-  rm -f -- "$filtered_file"
-  echo "Omitindo ativação redundante de RLS na cópia temporária da migration 0007_chat.sql."
-}
-
 case "${1:-}" in
   redact)
     redact_diagnostics
     ;;
   setup)
+    phase_begin runtime_checks
     require_command supabase
     require_command curl
     e2e_ensure_docker_runtime
@@ -158,17 +148,37 @@ case "${1:-}" in
     if [ -n "${SUPABASE_URL:-}" ] && ! is_local_url "$SUPABASE_URL"; then echo "Recusando endpoint Supabase não-local." >&2; exit 1; fi
     case "$RUN_ID" in *[!A-Za-z0-9.-]*) echo "E2E_RUN_ID inválido." >&2; exit 1 ;; esac
     case "$WORKER_ID" in *[!A-Za-z0-9.-]*) echo "E2E_WORKER_ID inválido." >&2; exit 1 ;; esac
+    phase_end 0
+    phase_begin stale_cleanup
     remove_stale_project_containers
     remove_owned_workspace
+    phase_end 0
+    phase_begin workspace_prepare
     workspace_is_allowed || { echo "Workspace E2E fora das raízes permitidas." >&2; exit 1; }
     WORKSPACE="$CANONICAL_WORKSPACE"
     mkdir -p "$WORKSPACE/supabase/migrations"
     : >"$WORKSPACE/$SENTINEL"
     cp "$ROOT"/migrations/*.sql "$WORKSPACE/supabase/migrations/"
-    prepare_ci_migration_copy
+    # Issue #119: the E2E seed password is generated per run, never a literal
+    # in the repository. It is substituted into the workspace seed.sql below
+    # and written to $WORKSPACE/e2e-password (mode 600) so the Playwright
+    # fixtures can read it; the file is removed with the ephemeral workspace
+    # by `stop`. An operator may override it via E2E_PASSWORD, but only
+    # [A-Za-z0-9._-] is accepted, so the value stays safe in the sed
+    # replacement and in a single-quoted SQL literal.
+    if [ -n "${E2E_PASSWORD:-}" ]; then
+      case "$E2E_PASSWORD" in *[!A-Za-z0-9._-]*) echo "E2E_PASSWORD inválida." >&2; exit 1 ;; esac
+      case "$E2E_PASSWORD" in ????????*) ;; *) echo "E2E_PASSWORD curta demais." >&2; exit 1 ;; esac
+    else
+      E2E_PASSWORD="$(node -e 'console.log(require("crypto").randomBytes(24).toString("hex"))')"
+    fi
+    printf '%s' "$E2E_PASSWORD" > "$WORKSPACE/e2e-password"
+    chmod 600 "$WORKSPACE/e2e-password"
     : > "$WORKSPACE/supabase/seed.sql"
     for index in 0 1 2 3; do
-      sed "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
+      sed -e "s/__E2E_NAMESPACE__/${E2E_NAMESPACE}_${index}/g" \
+        -e "s/__E2E_PASSWORD__/${E2E_PASSWORD}/g" \
+        "$ROOT/scripts/e2e/seed.sql" >> "$WORKSPACE/supabase/seed.sql"
     done
     cat > "$WORKSPACE/supabase/config.toml" <<EOF
 project_id = "$PROJECT_ID"
@@ -184,6 +194,9 @@ EOF
     test -s "$WORKSPACE/supabase/config.toml" || { echo "Supabase config ausente." >&2; exit 1; }
     compgen -G "$WORKSPACE/supabase/migrations/*.sql" >/dev/null || { echo "Nenhuma migration E2E copiada." >&2; exit 1; }
     test -s "$WORKSPACE/supabase/seed.sql" || { echo "Seed E2E ausente." >&2; exit 1; }
+    test -s "$WORKSPACE/e2e-password" || { echo "Senha do seed E2E ausente." >&2; exit 1; }
+    phase_end 0
+    phase_begin stack_start
     START_LOG="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-supabase-start.XXXXXX")"
     register_temp_file "$START_LOG"
     if (cd "$WORKSPACE" && supabase start >"$START_LOG" 2>&1); then
@@ -197,9 +210,16 @@ EOF
     fi
     # The successful start summary can contain local keys too.
     rm -f -- "$START_LOG"
+    phase_end 0
+    phase_begin initial_readiness
     wait_for_local_supabase
+    phase_end 0
+    phase_begin local_reset
     (cd "$WORKSPACE" && supabase db reset --yes)
+    phase_end 0
+    phase_begin post_reset_readiness
     wait_for_local_supabase
+    phase_end 0
     ;;
   stop)
     require_command supabase

@@ -3,6 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { e2ePassword } from "./e2e-password";
+import { installSupabaseSessionCookies } from "./supabase-session-cookies";
+
 export const e2eNamespace = (parallelIndex: number) => [
   "e2e",
   process.env.E2E_RUN_ID ?? "local",
@@ -12,6 +15,14 @@ export const e2eNamespace = (parallelIndex: number) => [
 
 export function namespacedEntity(entity: string, parallelIndex: number): string {
   return `${e2eNamespace(parallelIndex)}_${entity}`;
+}
+
+export function seedProductTitle(parallelIndex: number): string {
+  return `E2E product ${e2eNamespace(parallelIndex)}`;
+}
+
+export function seedCategoryName(parallelIndex: number): string {
+  return `E2E Catalog ${e2eNamespace(parallelIndex)}`;
 }
 
 export function syntheticUpload(parallelIndex: number): {
@@ -90,17 +101,17 @@ async function createAuthenticatedState(
       context = await browser.newContext();
       const page = await context.newPage();
       const email = `e2e_${run}_${worker}.${role}@example.test`;
-      const session = await page.evaluate(async ({ url, key, email }) => {
+      const password = e2ePassword();
+      const session = await page.evaluate(async ({ url, key, email, password }) => {
         const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
           method: "POST",
           headers: { apikey: key, "content-type": "application/json" },
-          body: JSON.stringify({ email, password: "e2e-only-password" }),
+          body: JSON.stringify({ email, password }),
         });
         if (!response.ok) throw new Error(`Supabase E2E sign-in failed (${response.status}).`);
         return response.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number; expires_at?: number; token_type: string; user: unknown }>;
-      }, { url, key, email });
-      const storageKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
-      await page.evaluate(({ storageKey, session }) => localStorage.setItem(storageKey, JSON.stringify(session)), { storageKey, session });
+      }, { url, key, email, password });
+      await installSupabaseSessionCookies(context, url, session);
       await context.storageState({ path });
       await page.close();
       // Playwright fixture callbacks are not React hooks.

@@ -70,7 +70,7 @@ Consulte [PRODUCT.md](./PRODUCT.md) para o escopo e as decisões de produto e [d
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
    ```
 
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` é a forma preferida. `src/config/env.ts` também aceita as aliases legadas `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SUPABASE_KEY`, mas defina apenas uma das três — todas são variáveis `NEXT_PUBLIC_*`, portanto públicas no browser. `NEXT_PUBLIC_SITE_URL` é opcional em desenvolvimento. Configure também a URL do site e o redirect `/auth/callback` em **Supabase → Authentication → URL Configuration**, conforme [a documentação de arquitetura do Supabase](./docs/architecture/supabase.md).
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` é a forma preferida. `src/config/env.ts` também aceita as aliases legadas `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `NEXT_PUBLIC_SUPABASE_KEY`, mas defina apenas uma das três — todas são variáveis `NEXT_PUBLIC_*`, portanto públicas no browser. A precedência canônica, seguida pelo código e pelo `.env.example`, é: 1. `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (preferida), 2. `NEXT_PUBLIC_SUPABASE_ANON_KEY` (legada), 3. `NEXT_PUBLIC_SUPABASE_KEY` (legada). `NEXT_PUBLIC_SITE_URL` é opcional em desenvolvimento. Configure também a URL do site e o redirect `/auth/callback` em **Supabase → Authentication → URL Configuration**, conforme [a documentação de arquitetura do Supabase](./docs/architecture/supabase.md).
 
 5. Consulte a seção [Banco de dados e migrations](#banco-de-dados-e-migrations) antes de aplicar os scripts SQL. Para dados de demonstração, avalie o seed em [`seeds/`](./seeds/).
 6. Inicie o servidor:
@@ -245,7 +245,7 @@ erDiagram
     }
 ```
 
-`products.status` pode ser `draft`, `active`, `paused`, `sold` ou `removed`; apenas anúncios `active` são visíveis publicamente, enquanto o vendedor pode consultar e administrar os próprios anúncios. As imagens ficam no bucket `product-images`, e `storage_path` aponta para o arquivo correspondente. A migration também define a view `category_listing_counts`, que resume anúncios ativos por categoria.
+`products.status` pode ser `draft`, `active`, `paused`, `sold` ou `removed`; apenas anúncios `active` são visíveis publicamente, enquanto o vendedor pode consultar e administrar os próprios anúncios. As imagens ficam no bucket privado `product-images`. A rota de leitura usa a sessão do visitante, e o Storage permite imagens de anúncios ativos e arquivos do próprio vendedor. A view `category_listing_counts` resume anúncios ativos por categoria.
 
 Favoritos pertencem ao usuário autenticado e só podem ser criados para anúncios `active`. Cada conversa está vinculada a um anúncio e a dois participantes distintos (comprador e vendedor); mensagens são de texto ou imagem e registram `read_at`. RLS, políticas de Storage e a verificação de participação antes da emissão de signed URLs limitam o acesso a conversas, mensagens e imagens de chat. Algumas capacidades planejadas, como notificações e métricas de visualização, ainda não têm tabelas próprias — o diagrama descreve o schema atual, não o modelo futuro completo.
 

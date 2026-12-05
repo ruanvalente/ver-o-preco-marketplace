@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000";
+import { resolveE2EAppOrigin } from "./e2e/app-origin";
+
+const baseURL = resolveE2EAppOrigin();
 const isRealE2E = process.env.E2E_REAL === "1";
 
 if (isRealE2E) {
@@ -14,6 +16,11 @@ if (isRealE2E) {
 
 export default defineConfig({
   testDir: "./e2e",
+  // live-policies.spec.ts needs the migrations copied verbatim (issue
+  // #144, ADR-0012: no realtime RLS strip anymore) and runs only from
+  // playwright.live.config.ts, in the `live-policies` CI job. Keep it out
+  // of the default E2E run.
+  testIgnore: "live-policies.spec.ts",
   workers: 4,
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
@@ -42,7 +49,7 @@ export default defineConfig({
   webServer: {
     // Exercise the same production server in local and CI runs. Four dev
     // workers trigger concurrent on-demand compilation and obscure API health.
-    command: "bun run build && bun run start -- -H 127.0.0.1 -p 3000",
+    command: "bun run build && bash scripts/e2e/start-web-server.sh",
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

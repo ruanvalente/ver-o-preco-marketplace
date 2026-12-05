@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "E2E infrastructure harness failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/ver-o-preco-e2e-test.XXXXXX")"
 trap 'rm -rf "$TMP" "${EXTERNAL:-}"' EXIT INT TERM
@@ -14,13 +15,18 @@ case "${1:-}" in
   start)
     test -f supabase/config.toml
     test -n "$(find supabase/migrations -name '*.sql' -print -quit)"
-    if [ "${E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE:-0}" = "1" ]; then
-      ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
-    else
-      grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
-    fi
+    # Issue #144: the redundant ALTER was removed from 0007_chat.sql, so
+    # the workspace copy must never contain it.
+    ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' supabase/migrations/0007_chat.sql
      test -s supabase/seed.sql
-     [ -z "${FAKE_START_SLEEP:-}" ] || sleep "$FAKE_START_SLEEP"
+    if [ -n "${FAKE_START_BARRIER:-}" ]; then
+      touch "$FAKE_START_BARRIER.ready"
+      for ((attempt=0; attempt<200; attempt++)); do
+        [ ! -e "$FAKE_START_BARRIER.release" ] || break
+        sleep 0.1
+      done
+      test -e "$FAKE_START_BARRIER.release"
+    fi
     printf '%s\n' 'Publishable | sb_publishable_fake' 'Secret | sb_secret_fake' 'Authorization: Bearer eyJabc.def.ghi' 'diagnostic: container did not start'
     exit "${FAKE_START_STATUS:-0}" ;;
   status) printf 'export API_URL="%s"\nexport ANON_KEY="sb_publishable_fake-key"\n' "${FAKE_API_URL:-http://127.0.0.1:54321}" ;;
@@ -76,7 +82,7 @@ assert_no_temp_files() {
 }
 run_setup() {
   local status=0
-  E2E_READINESS_TIMEOUT=5 E2E_WORKSPACE="${E2E_WORKSPACE:-$TEST_WORKSPACE}" \
+  E2E_READINESS_TIMEOUT="${E2E_READINESS_TIMEOUT:-5}" E2E_WORKSPACE="${E2E_WORKSPACE:-$TEST_WORKSPACE}" \
     bash "$ROOT/scripts/e2e/supabase.sh" setup || status=$?
   assert_no_temp_files
   return "$status"
@@ -143,7 +149,10 @@ test -s "$FRESH_WORKSPACE/supabase/config.toml"
 E2E_WORKSPACE="$FRESH_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
 test ! -e "$FRESH_WORKSPACE"
 
-FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
+E2E_PHASE_TIMINGS=1 FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
+for phase_name in runtime_checks stale_cleanup workspace_prepare stack_start initial_readiness local_reset post_reset_readiness; do
+  grep -Eq "^e2e_provision phase=$phase_name duration_s=[0-9]+ exit_code=0$" "$TMP/success"
+done
 test -f "$TEST_WORKSPACE/supabase/config.toml"
 grep -Fqx 'project_id = "ver-o-preco-e2e"' "$TEST_WORKSPACE/supabase/config.toml"
 grep -Fq 'stop --project-id ver-o-preco-e2e --no-backup --yes' "$FAKE_SUPABASE_LOG"
@@ -153,18 +162,43 @@ test -s "$TEST_WORKSPACE/supabase/migrations/0018_public_table_privileges.sql"
 test ! -e "$TEST_WORKSPACE/supabase/migrations/0000_e2e_default_privileges.sql"
 grep -q 'apikey: sb_publishable_fake-key' "$FAKE_CURL_LOG"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/success"
-grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+# Issue #119: the seed password is generated per run, never a literal.
+# The workspace seed has the placeholder substituted with the generated
+# password, the password file exists with mode 600, and no versioned file
+# keeps the old literal. Two consecutive setups must generate different
+# passwords (forced generation: an operator override would be constant).
+E2E_PASSWORD= FAKE_HTTP_CODE=204 run_setup >/dev/null 2>&1
+first_password="$(cat "$TEST_WORKSPACE/e2e-password")"
+E2E_PASSWORD= FAKE_HTTP_CODE=204 run_setup >/dev/null 2>&1
+second_password="$(cat "$TEST_WORKSPACE/e2e-password")"
+test -n "$first_password"
+test -n "$second_password"
+test "$first_password" != "$second_password"
+perm="$(stat -c %a "$TEST_WORKSPACE/e2e-password" 2>/dev/null || stat -f %Lp "$TEST_WORKSPACE/e2e-password")"
+test "$perm" = "600"
+case "$second_password" in *[!A-Za-z0-9]*|'') exit 1 ;; esac
+test "${#second_password}" -ge 32
+grep -Fq "crypt('$second_password'" "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq '__E2E_PASSWORD__' "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq 'e2e-only-password' "$TEST_WORKSPACE/supabase/seed.sql"
+! grep -Fq 'e2e-only-password' "$ROOT/scripts/e2e/seed.sql"
+! grep -rFq --include='*.ts' 'e2e-only-password' "$ROOT/e2e"
+# Issue #144: the redundant ALTER was removed from 0007_chat.sql; the
+# workspace copy is verbatim, so it must not contain the statement.
+! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
   "$TEST_WORKSPACE/supabase/migrations/0007_chat.sql"
 
-# CI removes only the unsupported managed-table ownership statement from its temporary copy.
+# Issue #144: no migration copy is stripped anymore and the skip variable
+# is gone. The workspace copy must be identical to the versioned migration.
 CI_WORKSPACE="$TMP/ver-o-preco-ci/workspace"
-FAKE_HTTP_CODE=204 E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1 E2E_WORKSPACE="$CI_WORKSPACE" \
+FAKE_HTTP_CODE=204 E2E_WORKSPACE="$CI_WORKSPACE" \
   run_setup >"$TMP/ci-copy" 2>&1 || { cat "$TMP/ci-copy" >&2; exit 1; }
 ! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
   "$CI_WORKSPACE/supabase/migrations/0007_chat.sql"
-grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+! grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
   "$ROOT/migrations/0007_chat.sql"
-grep -Fq 'E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE: "1"' "$ROOT/.github/workflows/ci.yml"
+! grep -Fq 'E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE' "$ROOT/.github/workflows/ci.yml"
+diff -q "$ROOT/migrations/0007_chat.sql" "$CI_WORKSPACE/supabase/migrations/0007_chat.sql"
 E2E_WORKSPACE="$CI_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
 
 # 3xx, 4xx and 5xx are rejected; retry reaches a later 2xx.
@@ -188,11 +222,11 @@ test "$(grep -c 'http_code=' "$FAKE_CURL_LOG")" -eq 2
 # Timeout/diagnostic failure and exact start exit code.
 printf '%s\n' 503 >"$TMP/codes"
 if FAKE_HTTP_CODES_FILE="$TMP/codes" E2E_READINESS_TIMEOUT=1 run_setup >"$TMP/timeout" 2>&1; then exit 1; fi
-set +e
-FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1
-status=$?
-set -e
+status=0
+E2E_PHASE_TIMINGS=1 FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1 || status=$?
 test "$status" -eq 37
+grep -Eq '^e2e_provision phase=stack_start duration_s=[0-9]+ exit_code=37$' "$TMP/fail"
+! grep -q '^e2e_provision phase=local_reset ' "$TMP/fail"
 assert_no_temp_files
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/fail"
 
@@ -323,18 +357,30 @@ grep -q 'diagnostic: container did not start' "$TMP/fail"
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/fail"
 
 # SIGTERM during startup still runs the EXIT cleanup trap.
-set +e
-mkdir -p "$TMP/ver-o-preco-signal"
-FAKE_START_SLEEP=30 E2E_WORKSPACE="$TMP/ver-o-preco-signal/workspace" \
-  bash "$ROOT/scripts/e2e/supabase.sh" setup >"$TMP/signal" 2>&1 &
-setup_pid=$!
-sleep 1
-kill -TERM "$setup_pid"
-wait "$setup_pid"
-signal_status=$?
-set -e
-test "$signal_status" -eq 143
-assert_no_temp_files
+(
+  mkdir -p "$TMP/ver-o-preco-signal"
+  barrier="$TMP/signal-start"
+  FAKE_START_BARRIER="$barrier" E2E_WORKSPACE="$TMP/ver-o-preco-signal/workspace" \
+    bash "$ROOT/scripts/e2e/supabase.sh" setup >"$TMP/signal" 2>&1 &
+  setup_pid=$!
+  trap 'touch "$barrier.release"; kill "$setup_pid" 2>/dev/null || true; wait "$setup_pid" 2>/dev/null || true' EXIT
+  for ((attempt=0; attempt<200; attempt++)); do
+    [ ! -e "$barrier.ready" ] || break
+    sleep 0.1
+  done
+  if [ ! -e "$barrier.ready" ]; then
+    printf 'Fake Supabase CLI never reached the startup barrier.\n' >&2
+    exit 1
+  fi
+  kill -TERM "$setup_pid"
+  # Bash handles SIGTERM after the foreground CLI returns.
+  touch "$barrier.release"
+  signal_status=0
+  wait "$setup_pid" || signal_status=$?
+  trap - EXIT
+  test "$signal_status" -eq 143
+  assert_no_temp_files
+)
 
 # Every supported diagnostic credential form is redacted, while surrounding
 # non-sensitive context remains available.
@@ -363,4 +409,5 @@ redacted="$(bash "$ROOT/scripts/e2e/supabase.sh" redact <"$TMP/redaction-input")
   ! grep -Fq "$secret" <<<"$redacted"
 done
 grep -q 'diagnostic: keep this context' <<<"$redacted"
+bash "$ROOT/scripts/e2e/start-web-server.test.sh"
 echo "supabase.sh harness: ok"

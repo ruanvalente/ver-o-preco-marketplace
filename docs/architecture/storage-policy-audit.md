@@ -5,6 +5,10 @@ Scope: audit of the three Supabase Storage buckets used by the application
 migrations and current application code. Initial audit date: 2026-11-30;
 reconciled for issue #102 on 2026-12-01 and for issue #101 on 2026-12-02.
 
+Issue #147 adds migration 0025 and changes the product-images read boundary.
+See the [2026-12-04 follow-up](#follow-up-for-issue-147) for the current
+read policy.
+
 **Verdict: `product-images` hardening implementado por migration versionada.**
 Policies were introduced in `0003_products.sql`, `0006_profile_avatars.sql` and
 `0007_chat.sql`; `0010_chat_signed_url_authorization.sql` is a signed-URL
@@ -28,7 +32,7 @@ the security boundary. Since #101, new uploads also pass a server-side pipeline
 bytes, real signature and dimensions before the Storage write; the route
 handlers in `src/app/api/uploads/` derive the path from `auth.uid()`.
 
-## 2. `product-images` — public bucket
+## 2. `product-images` — original public bucket
 
 Bucket declaration: `migrations/0003_products.sql:231-233` (initial, public, sem
 limites de bucket) e `migrations/0016_product_images_bucket_limits.sql`
@@ -40,8 +44,8 @@ limites de bucket) e `migrations/0016_product_images_bucket_limits.sql`
 | Operation | Migration evidence | Intent | Code evidence |
 | --- | --- | --- | --- |
 | SELECT | `migrations/0003_products.sql:235-238`, recriada idempotentemente em `migrations/0016_product_images_bucket_limits.sql` — "Public product images are readable", `TO anon, authenticated`, `USING (bucket_id = 'product-images')`. | Public read: catalog images remain visible without a session, including valid existing objects. | `src/features/products/services/products.service.ts:53-54`; `src/features/favorites/services/favorites.service.ts:46-47`; `src/features/chat/services/chat.service.ts:162-166,206-210` (public URLs). |
-| INSERT | `migrations/0016_product_images_bucket_limits.sql` — `TO authenticated`, `WITH CHECK` requires owner folder, `array_length(storage.foldername(name), 1) = 1` and allowed image extension. | Private write: only the owner's top-level folder and expected image path shape. | `src/app/api/uploads/listings/route.ts:16-65` + `src/features/listings/services/listing-upload.service.ts:55-115` validate (`src/lib/uploads/validate-image.ts:54`) and upload under the server-derived uid; client checks in `src/features/listings/schemas/listing.schemas.ts:99-129` remain UX only. |
-| UPDATE | `migrations/0016_product_images_bucket_limits.sql` — owner folder and path shape required in both `USING` and `WITH CHECK`. | Private overwrite of an owned object that matches the allowed shape. | No direct overwrite flow in application code; image sets are replaced transactionally in the database (`migrations/0004_listing_images.sql`) and stale objects removed via `src/features/listings/services/listing-storage.service.ts:43-63`. |
+| INSERT | `migrations/0024_restrict_product_images_writes_to_server.sql` — no INSERT policy grants `anon`/`authenticated`; the service-role client used by `POST /api/uploads/listings` bypasses RLS and is the only writer. | Server-only write: a direct Storage write with the user-scoped client is denied, so every written byte passed the server-side magic-byte validation first. | `src/app/api/uploads/listings/route.ts:16-65` + `src/features/listings/services/listing-upload.service.ts:55-115` validate (`src/lib/uploads/validate-image.ts:54`) and upload under the server-derived uid with the service-role client. |
+| UPDATE | `migrations/0024_restrict_product_images_writes_to_server.sql` — no UPDATE policy grants `anon`/`authenticated`. | No in-place update by users; replace means upload a new UUID path and delete the old one. | No direct overwrite flow in application code; image sets are replaced transactionally in the database (`migrations/0004_listing_images.sql`) and stale objects removed via `src/features/listings/services/listing-storage.service.ts:43-63`. |
 | DELETE | `migrations/0016_product_images_bucket_limits.sql` — owner folder required in `USING`; shape not tightened. | Private delete of an owned object, including legacy cleanup before the shape hardening. | `src/features/listings/services/listing-storage.service.ts:43-63` (browser `storage.remove`); RLS still rejects paths outside the caller's folder. |
 
 ## 3. `avatars` — public bucket, constrained paths
@@ -69,10 +73,10 @@ signed URLs; the bucket must never become public.
 
 | Operation | Migration evidence | Intent | Code evidence |
 | --- | --- | --- | --- |
-| SELECT | `migrations/0007_chat.sql:381-397` — `TO authenticated`, two folders and buyer/seller membership via `EXISTS`. | Private read for conversation participants only. | `src/features/chat/services/chat-storage.service.ts:54-77` and `src/features/chat/services/chat.service.ts:263-285` check participation before signing; `src/features/chat/services/chat-client.service.ts:75-95` signs only paths returned by the participant-scoped conversation query. |
-| INSERT | `migrations/0007_chat.sql:399-418` — two folders, second folder = `auth.uid()`, UUID filename with allowed extension, and participant membership. | Private upload to the caller's own folder in a conversation they belong to. | `src/app/api/uploads/chat/route.ts:16-65` + `src/features/chat/services/chat-upload.service.ts:55-128` validate participation (`is_conversation_participant`) before validating the image and uploading under the server-derived uid. |
+| SELECT | `migrations/0007_chat.sql:391-407` — `TO authenticated`, two folders and buyer/seller membership via `EXISTS`. | Private read for conversation participants only. | `src/features/chat/services/chat-storage.service.ts:54-77` and `src/features/chat/services/chat.service.ts:263-285` check participation before signing; `src/features/chat/services/chat-client.service.ts:75-95` signs only paths returned by the participant-scoped conversation query. |
+| INSERT | `migrations/0007_chat.sql:409-428` — two folders, second folder = `auth.uid()`, UUID filename with allowed extension, and participant membership. | Private upload to the caller's own folder in a conversation they belong to. | `src/app/api/uploads/chat/route.ts:16-65` + `src/features/chat/services/chat-upload.service.ts:55-128` validate participation (`is_conversation_participant`) before validating the image and uploading under the server-derived uid. |
 | UPDATE | None: `migrations/0007_chat.sql` defines no `FOR UPDATE` policy on `storage.objects` for this bucket. | No in-place update is allowed; replace means upload a new UUID path and delete the old one. | Application never calls `update` on this bucket (`src/features/chat/services/chat-upload.service.ts:107-112`; `src/features/chat/services/chat-storage.service.ts:79-101`). |
-| DELETE | `migrations/0007_chat.sql:420-433` — two folders, second folder = `auth.uid()`, and participant membership. | Private removal of the caller's own upload. | `src/features/chat/services/chat-storage.service.ts:79-101` checks participation, then calls `storage.remove`. |
+| DELETE | `migrations/0007_chat.sql:430-443` — two folders, second folder = `auth.uid()`, and participant membership. | Private removal of the caller's own upload. | `src/features/chat/services/chat-storage.service.ts:79-101` checks participation, then calls `storage.remove`. |
 
 ## 5. Signed URLs are a separate control
 
@@ -111,5 +115,24 @@ policy and does not change Storage policies.
   bundles antigos (ver A9 no plano), então as policies seguem sendo a
   fronteira de autorização; a dívida remanescente é restringir writes a um
   caminho de servidor/signed upload em issue futura.
+- **Implementado (#129, migration `0024_restrict_product_images_writes_to_server.sql`):**
+  o bypass de upload direto ao Storage em `product-images` está fechado. A
+  migration remove as policies de INSERT/UPDATE para `authenticated`
+  (herdadas da 0016); sem policy que as conceda, o write direto com o
+  cliente user-scoped é negado. A rota `POST /api/uploads/listings`
+  continua sendo o único caminho de escrita e agora grava com o cliente
+  service-role, após a validação de magic bytes. A dívida A9 do plano #101
+  está quitada para `product-images`; `avatars` e `chat-images` mantêm suas
+  policies atuais e são follow-up separado.
 - See `docs/architecture/observability.md` for the reconciled #102/#101 specs;
   do not create issues here.
+
+## Follow-up for issue #147
+
+Migration `0025_make_product_images_private.sql` sets `product-images` to
+private and scopes SELECT to specific Storage operations. Active listings
+can expose images from their own seller's folder. An authenticated owner
+can read, validate and clean up files in their own folder. The application
+uses the user-scoped client in `GET /api/listing-images` and sends private,
+uncacheable image responses. The migration retains the direct-write
+restrictions from 0024. See [ADR-0013](../adr/0013-protect-listing-image-reads.md).

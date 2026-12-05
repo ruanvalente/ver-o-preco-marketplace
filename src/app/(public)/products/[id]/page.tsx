@@ -15,6 +15,7 @@ import {
 import { formatPrice } from "@/features/products/utils/format"
 import { getCurrentUser } from "@/features/auth/services/session.service"
 import { getFavoriteProductIds } from "@/features/favorites/services/favorites.service"
+import { getSiteUrl } from "@/lib/site-url"
 
 type ProductDetailPageProps = {
   params: Promise<{ id: string }>
@@ -27,31 +28,53 @@ export async function generateMetadata({
   const result = await getProductById(id)
 
   if (!result.ok) {
-    return { title: "Anúncio indisponível — Ver-o-Preço" }
+    return {
+      title: "Anúncio indisponível — Ver-o-Preço",
+      robots: { index: false, follow: false },
+    }
   }
 
   if (!result.data) {
-    return { title: "Anúncio não encontrado — Ver-o-Preço" }
+    return {
+      title: "Anúncio não encontrado — Ver-o-Preço",
+      robots: { index: false, follow: false },
+    }
   }
 
   const product = result.data
   const title = `${product.title} — Ver-o-Preço`
   const description = `${product.title} por ${formatPrice(product.price)} em ${product.location.label}. Negocie pelo chat do Ver-o-Preço.`
-
+  const canonicalUrl = `${getSiteUrl()}/products/${id}`
+  // Sem og:image: as imagens dos anúncios vivem no bucket privado e a
+  // rota session-aware não serve crawlers (`Cache-Control: private,
+  // no-store`), então não há imagem pública utilizável para emitir aqui.
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
       title,
       description,
       locale: "pt_BR",
       siteName: "Ver-o-Preço",
       type: "website",
+      url: canonicalUrl,
+    },
+    twitter: {
+      card: "summary",
+      title,
+      description,
     },
   }
 }
 
-async function ProductDetailContent({ params }: ProductDetailPageProps) {
+/**
+ * Resolves the product detail once and hands the result to the view.
+ * Exported so tests can render the resolved content, including the JSON-LD.
+ */
+export async function ProductDetailContent({ params }: ProductDetailPageProps) {
   await connection()
   const { id } = await params
   const result = await getProductById(id)
@@ -75,18 +98,47 @@ async function ProductDetailContent({ params }: ProductDetailPageProps) {
     ...relatedProducts.map((relatedProduct) => relatedProduct.id),
   ])
 
+  // JSON-LD do anúncio para buscadores. Sem dados do vendedor: só o produto
+  // e a oferta. Sem `image`: não há imagem pública utilizável (mesmo motivo
+  // do `generateMetadata`). O `<` é escapado para `\u003c` para o JSON não quebrar o
+  // `<script>` caso o título/descrição contenha marcação.
+  const siteUrl = getSiteUrl()
+  const canonicalUrl = `${siteUrl}/products/${product.id}`
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    description: product.description,
+    url: canonicalUrl,
+    offers: {
+      "@type": "Offer",
+      price: product.price,
+      priceCurrency: "BRL",
+      availability: "https://schema.org/InStock",
+      url: canonicalUrl,
+    },
+  }
+
   return (
-    <ProductDetailView
-      product={product}
-      relatedProducts={relatedProducts}
-      favoriteProductIds={favoriteIdsResult.ok ? favoriteIdsResult.data : []}
-      isFavorite={
-        favoriteIdsResult.ok &&
-        favoriteIdsResult.data.includes(product.id)
-      }
-      isAuthenticated={Boolean(user)}
-      currentUserId={user?.id ?? null}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
+      <ProductDetailView
+        product={product}
+        relatedProducts={relatedProducts}
+        favoriteProductIds={favoriteIdsResult.ok ? favoriteIdsResult.data : []}
+        isFavorite={
+          favoriteIdsResult.ok &&
+          favoriteIdsResult.data.includes(product.id)
+        }
+        isAuthenticated={Boolean(user)}
+        currentUserId={user?.id ?? null}
+      />
+    </>
   )
 }
 

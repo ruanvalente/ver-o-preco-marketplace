@@ -20,6 +20,7 @@ export const productSummaryFixture: ProductSummary = {
     alt: "iPhone 15 Pro na cor titânio natural",
     sortOrder: 0,
     isPrimary: true,
+    publicUrl: "https://cdn.example.com/products/iphone.png",
   },
   seller: {
     id: "22222222-2222-4222-8222-222222222222",
@@ -69,6 +70,7 @@ export const productDetailFixture: ProductDetail = {
       alt: "iPhone 15 Pro na cor titânio natural",
       sortOrder: 0,
       isPrimary: true,
+      publicUrl: "https://cdn.example.com/products/iphone.png",
     },
     {
       id: "image-2",
@@ -76,6 +78,7 @@ export const productDetailFixture: ProductDetail = {
       alt: "Parte traseira do iPhone 15 Pro",
       sortOrder: 1,
       isPrimary: false,
+      publicUrl: null,
     },
   ],
   seller: {

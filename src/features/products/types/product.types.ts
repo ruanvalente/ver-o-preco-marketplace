@@ -33,6 +33,8 @@ export type ProductImage = {
   alt: string;
   sortOrder: number;
   isPrimary: boolean;
+  /** URL pública direta do Storage, para `og:image` de crawlers. Só existe para anúncios ativos (política 0020); nunca usar `/api/listing-images` (exige sessão). */
+  publicUrl: string | null;
 };
 
 export type ProductSeller = {

@@ -1,5 +1,7 @@
 -- Deterministic, local-only E2E seed. Never run against a remote project.
 -- The namespace is supplied by the workflow; values remain safe placeholders.
+-- __E2E_PASSWORD__ is substituted per run by scripts/e2e/supabase.sh with a
+-- random value (issue #119); this file must never contain a literal password.
 DO $$
 DECLARE
   namespace text := '__E2E_NAMESPACE__';
@@ -19,7 +21,7 @@ BEGIN
   VALUES
     (
       seller, 'authenticated', 'authenticated', namespace || '.seller@example.test',
-      crypt('e2e-only-password', gen_salt('bf')), now(),
+      crypt('__E2E_PASSWORD__', gen_salt('bf')), now(),
       '00000000-0000-0000-0000-000000000000', '', '', '', '',
       now(), now(), now(),
       jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),
@@ -27,7 +29,7 @@ BEGIN
     ),
     (
       buyer, 'authenticated', 'authenticated', namespace || '.buyer@example.test',
-      crypt('e2e-only-password', gen_salt('bf')), now(),
+      crypt('__E2E_PASSWORD__', gen_salt('bf')), now(),
       '00000000-0000-0000-0000-000000000000', '', '', '', '',
       now(), now(), now(),
       jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email')),

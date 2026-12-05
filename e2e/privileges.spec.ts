@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { e2ePassword } from "./e2e-password";
+
 test("public API grants are least privilege and RLS still filters rows", async ({ request }, testInfo) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -31,7 +33,7 @@ test("public API grants are least privilege and RLS still filters rows", async (
     headers: { apikey: key, "content-type": "application/json" },
     data: {
       email: `e2e_${process.env.E2E_RUN_ID ?? "local"}_${process.env.E2E_WORKER_ID ?? "0"}_${testInfo.parallelIndex}.buyer@example.test`,
-      password: "e2e-only-password",
+      password: e2ePassword(),
     },
   });
   console.info(`[ACL E2E worker=${testInfo.parallelIndex}] buyer login HTTP ${login.status()}`);
@@ -66,7 +68,7 @@ test("public API grants are least privilege and RLS still filters rows", async (
     headers: { apikey: key, "content-type": "application/json" },
     data: {
       email: `e2e_${process.env.E2E_RUN_ID ?? "local"}_${process.env.E2E_WORKER_ID ?? "0"}_${testInfo.parallelIndex}.seller@example.test`,
-      password: "e2e-only-password",
+      password: e2ePassword(),
     },
   });
   expect(sellerLogin.status(), "second user login").toBe(200);

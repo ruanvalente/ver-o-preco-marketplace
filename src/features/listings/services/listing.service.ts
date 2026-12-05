@@ -1,9 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-
 import { createClient } from "@/lib/supabase/server";
 
-import { LISTING_IMAGE_BUCKET } from "../constants";
+import { LISTING_IMAGE_BUCKET } from "../constants"
+import { removeListingImagePathsWithRetry } from "./listing-orphan-cleanup.service";
 import { isListingId } from "../schemas/listing.schemas";
+import { getListingImageUrl } from "../utils/listing-image-url";
 import type {
   Listing,
   ListingImageInput,
@@ -56,23 +56,9 @@ function failure<T>(context: string, error: unknown): ListingServiceResult<T> {
   return { ok: false, error: LOAD_ERROR };
 }
 
-function createMapperOptions(supabase: SupabaseClient): MapListingOptions {
-  return {
-    resolveImageUrl: (storagePath) => {
-      if (!storagePath) {
-        return "";
-      }
-
-      if (storagePath.startsWith("/") || storagePath.startsWith("http")) {
-        return storagePath;
-      }
-
-      return supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .getPublicUrl(storagePath).data.publicUrl;
-    },
-  };
-}
+const listingMapperOptions: MapListingOptions = {
+  resolveImageUrl: getListingImageUrl,
+};
 
 function toRpcImages(images: ListingImageInput[]) {
   return images.map((image) => ({
@@ -121,7 +107,7 @@ export async function getListingForOwner(
 
     return {
       ok: true,
-      data: mapListing(data, createMapperOptions(supabase)),
+      data: mapListing(data, listingMapperOptions),
     };
   } catch (error) {
     return failure("getListingForOwner", error);
@@ -189,11 +175,9 @@ export async function getListingsForOwner(
       return failure("getListingsForOwner", error);
     }
 
-    const options = createMapperOptions(supabase);
-
     return {
       ok: true,
-      data: (data ?? []).map((row) => mapListingSummary(row, options)),
+      data: (data ?? []).map((row) => mapListingSummary(row, listingMapperOptions)),
     };
   } catch (error) {
     return failure("getListingsForOwner", error);
@@ -270,7 +254,6 @@ export async function getOwnerListingDashboard(
 
     const pageSize = Math.min(Math.max(filters.pageSize, 1), 24);
     const requestedPage = Math.max(filters.page, 1);
-    const mapperOptions = createMapperOptions(supabase);
 
     if (search) {
       const rpcArgs = {
@@ -348,7 +331,7 @@ export async function getOwnerListingDashboard(
         data: {
           counts,
           page: {
-            items: pageRows.map((row) => mapOwnerSearchRow(row, mapperOptions)),
+            items: pageRows.map((row) => mapOwnerSearchRow(row, listingMapperOptions)),
             total,
             page,
             pageSize,
@@ -416,7 +399,7 @@ export async function getOwnerListingDashboard(
         counts,
         page: {
           items: (pageResult.data ?? []).map((row) =>
-            mapListingSummary(row, mapperOptions),
+            mapListingSummary(row, listingMapperOptions),
           ),
           total,
           page,
@@ -443,7 +426,10 @@ type CreateListingParams = {
  * Criar como rascunho evita que o catálogo público encontre um anúncio sem
  * imagens enquanto o upload/associação ainda está em andamento. Se a associação
  * falhar, a linha é removida; os arquivos já enviados permanecem no Storage
- * para que uma nova tentativa possa reaproveitá-los.
+ * para que uma nova tentativa possa reaproveitá-los. Eles não ficam órfãos
+ * para sempre: a varredura de órfãos (`listing-orphan-cleanup.service.ts`,
+ * período de carência de 24 h) remove os que ninguém referenciar depois
+ * desse prazo.
  */
 export async function createListing({
   userId,
@@ -610,12 +596,17 @@ export async function updateListing({
     }
 
     if (removedPaths.length > 0) {
-      const { error: removeError } = await supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .remove(removedPaths);
+      const removal = await removeListingImagePathsWithRetry(
+        (paths) =>
+          supabase.storage.from(LISTING_IMAGE_BUCKET).remove(paths),
+        removedPaths,
+      )
 
-      if (removeError) {
-        console.error("[listings] updateListing storage cleanup", removeError);
+      if (removal.failed.length > 0) {
+        console.error(
+          "[listings] updateListing storage cleanup failed after retry; files left for the orphan sweep",
+          removal.failed,
+        )
       }
     }
 
@@ -715,8 +706,11 @@ export async function pauseListing(
  * Exclui o anúncio e seus arquivos no Storage.
  *
  * A linha do banco é removida primeiro (com cascade das imagens). Se a limpeza
- * do Storage falhar, o anúncio continua excluído e o arquivo fica órfão; o
- * comportamento está documentado em `docs/architecture/listings.md`.
+ * do Storage falhar mesmo após as tentativas, o anúncio continua excluído e
+ * o arquivo fica órfão temporariamente: a varredura de órfãos
+ * (`listing-orphan-cleanup.service.ts`) o remove depois do período de
+ * carência. O comportamento está documentado em
+ * `docs/architecture/listings.md`.
  */
 export async function deleteListing(
   userId: string,
@@ -750,12 +744,17 @@ export async function deleteListing(
     }
 
     if (storagePaths.length > 0) {
-      const { error: removeError } = await supabase.storage
-        .from(LISTING_IMAGE_BUCKET)
-        .remove(storagePaths);
+      const removal = await removeListingImagePathsWithRetry(
+        (paths) =>
+          supabase.storage.from(LISTING_IMAGE_BUCKET).remove(paths),
+        storagePaths,
+      )
 
-      if (removeError) {
-        console.error("[listings] deleteListing storage cleanup", removeError);
+      if (removal.failed.length > 0) {
+        console.error(
+          "[listings] deleteListing storage cleanup failed after retry; files left for the orphan sweep",
+          removal.failed,
+        )
       }
     }
 

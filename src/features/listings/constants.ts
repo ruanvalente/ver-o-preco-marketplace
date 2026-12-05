@@ -15,8 +15,41 @@ export const LISTING_IMAGE_BUCKET = "product-images"
 export const LISTING_IMAGE_MAX_COUNT = 8
 export const LISTING_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 export const LISTING_IMAGE_MAX_ALT_LENGTH = 200
-export const LISTING_IMAGE_MAX_DIMENSION = 16_384
-export const LISTING_IMAGE_MAX_PIXELS = 200_000_000
+/**
+ * Largest side of a listing image, in pixels.
+ *
+ * 8_192 covers the widest side of current phone sensors (8K stills are
+ * ~8_000 px wide) while keeping absurd values out: the header parser only
+ * reads dimensions, so the cap is a sanity bound, not a memory guard — the
+ * 5 MB file cap is what bounds the bytes actually read. The catalog never
+ * renders wider than ~1_200 px, so anything above this is downscaled
+ * before it is useful anyway.
+ */
+export const LISTING_IMAGE_MAX_DIMENSION = 8_192
+/**
+ * Maximum pixel count of a listing image.
+ *
+ * 64_000_000 covers 50 MP sensors (~8_064 x 6_048) with headroom and rejects
+ * the 100 MP+ files whose dimensions exist only to inflate the header.
+ * Together with the 5 MB file cap this keeps uploads in the range a phone
+ * photo plausibly occupies.
+ */
+export const LISTING_IMAGE_MAX_PIXELS = 64_000_000
+
+/**
+ * How long an unreferenced Storage object is kept before the orphan sweep
+ * may delete it. 24 hours is long enough for a seller to retry a failed
+ * create/edit (createListing deliberately keeps uploaded files so a retry
+ * can reuse them) and short enough that abandoned uploads do not
+ * accumulate indefinitely.
+ */
+export const LISTING_ORPHAN_GRACE_HOURS = 24
+/** Maximum objects removed in a single Storage `remove` call. */
+export const LISTING_ORPHAN_BATCH_SIZE = 100
+/** Maximum objects the orphan sweep deletes in one run. */
+export const LISTING_ORPHAN_MAX_DELETED_PER_RUN = 1_000
+/** Attempts for a best-effort Storage removal before it is left to the sweep. */
+export const LISTING_STORAGE_REMOVE_ATTEMPTS = 3
 
 export const LISTING_IMAGE_ALLOWED_MIME_TYPES = [
   "image/jpeg",

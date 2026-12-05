@@ -6,9 +6,10 @@ import { parseProductFilters } from "../utils/query"
 const { fromMock, rpcMock, getPublicUrlMock } = vi.hoisted(() => ({
   fromMock: vi.fn(),
   rpcMock: vi.fn(),
-  getPublicUrlMock: vi.fn(() => ({
-    data: { publicUrl: "https://cdn.example.com/image.png" },
-  })),
+  getPublicUrlMock: vi.fn(
+    (path: string) =>
+      ({ data: { publicUrl: `https://cdn.example.com/${path}` } }) as const,
+  ),
 }))
 
 vi.mock("next/cache", () => ({
@@ -144,6 +145,47 @@ describe("products.service", () => {
         ok: true,
         data: null,
       })
+    })
+
+    it("points stored product images at the session-aware read route", async () => {
+      const storagePath = `${productId}/photo.png`
+      fromMock.mockReturnValue(createQuery({
+        data: {
+          ...productRow,
+          images: [{ ...productRow.images[0], storage_path: storagePath }],
+        },
+        error: null,
+      }))
+
+      const result = await getProductById(productId)
+
+      expect(result).toMatchObject({
+        ok: true,
+        data: { image: { url: `/api/listing-images?path=${productId}%2Fphoto.png` } },
+      })
+    })
+
+    it("does not resolve a public Storage URL for stored product images", async () => {
+      const storagePath = `${productId}/photo.png`
+      fromMock.mockReturnValue(createQuery({
+        data: {
+          ...productRow,
+          images: [{ ...productRow.images[0], storage_path: storagePath }],
+        },
+        error: null,
+      }))
+
+      const result = await getProductById(productId)
+
+      expect(result).toMatchObject({
+        ok: true,
+        data: {
+          image: {
+            publicUrl: null,
+          },
+        },
+      })
+      expect(getPublicUrlMock).not.toHaveBeenCalled()
     })
 
     it("does not query the database when the id is not a UUID", async () => {
