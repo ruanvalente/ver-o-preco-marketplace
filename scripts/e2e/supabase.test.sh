@@ -149,7 +149,10 @@ test -s "$FRESH_WORKSPACE/supabase/config.toml"
 E2E_WORKSPACE="$FRESH_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
 test ! -e "$FRESH_WORKSPACE"
 
-FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
+E2E_PHASE_TIMINGS=1 FAKE_HTTP_CODE=204 run_setup >"$TMP/success" 2>&1 || { cat "$TMP/success" >&2; exit 1; }
+for phase_name in runtime_checks stale_cleanup workspace_prepare stack_start initial_readiness local_reset post_reset_readiness; do
+  grep -Eq "^e2e_provision phase=$phase_name duration_s=[0-9]+ exit_code=0$" "$TMP/success"
+done
 test -f "$TEST_WORKSPACE/supabase/config.toml"
 grep -Fqx 'project_id = "ver-o-preco-e2e"' "$TEST_WORKSPACE/supabase/config.toml"
 grep -Fq 'stop --project-id ver-o-preco-e2e --no-backup --yes' "$FAKE_SUPABASE_LOG"
@@ -220,8 +223,10 @@ test "$(grep -c 'http_code=' "$FAKE_CURL_LOG")" -eq 2
 printf '%s\n' 503 >"$TMP/codes"
 if FAKE_HTTP_CODES_FILE="$TMP/codes" E2E_READINESS_TIMEOUT=1 run_setup >"$TMP/timeout" 2>&1; then exit 1; fi
 status=0
-FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1 || status=$?
+E2E_PHASE_TIMINGS=1 FAKE_START_STATUS=37 run_setup >"$TMP/fail" 2>&1 || status=$?
 test "$status" -eq 37
+grep -Eq '^e2e_provision phase=stack_start duration_s=[0-9]+ exit_code=37$' "$TMP/fail"
+! grep -q '^e2e_provision phase=local_reset ' "$TMP/fail"
 assert_no_temp_files
 ! grep -Eq 'sb_(publishable|secret)_|Bearer|eyJabc' "$TMP/fail"
 

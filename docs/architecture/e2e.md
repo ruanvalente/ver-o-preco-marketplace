@@ -64,6 +64,14 @@ o GoTrue falhar ao autenticar por password com erro de schema.
 
 ## CI
 
+GitHub Actions emite linhas `e2e_provision` com fase, duração em segundos e
+código de saída. Para coletar localmente, use `E2E_PHASE_TIMINGS=1`. A duração
+de `stack_start` inclui o trabalho do CLI e de Docker, inclusive eventuais
+downloads; não é um tempo isolado de pull. Nenhuma chave, credencial ou saída
+bruta do CLI entra nessas linhas. Para comparar mudanças de provisionamento
+(#157), registre a mediana de no mínimo cinco execuções comparáveis por
+variante e mantenha os gates de E2E e Live Policies.
+
 O harness com stubs roda uma vez, em paralelo ao check de código, sem subir
 Docker nem baixar o Supabase CLI. E2E e Live Policies bloqueiam se o harness
 falhar. Em caso de falha, baixe `e2e-infra-diagnostics` na página da execução
