@@ -35,7 +35,7 @@ export function MobileProductFilters({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline" className="gap-2">
+        <Button variant="outline" className="min-h-11 gap-2">
           <SlidersHorizontal aria-hidden="true" className="size-4" />
           Filtros
           {activeCount > 0 && (

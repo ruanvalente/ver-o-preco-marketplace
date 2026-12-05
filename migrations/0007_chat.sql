@@ -376,7 +376,17 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
-ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+-- NOTE (issue #144): the statement below used to read
+-- `ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;` and was
+-- removed on 2026-12-04. `realtime.messages` is owned by the internal
+-- role `supabase_realtime_admin`; `postgres` is not a member and not a
+-- superuser, so the statement fails with 42501 on every Supabase
+-- project, local or hosted. RLS is already enabled on the table by the
+-- realtime extension, and the two CREATE POLICY statements below still
+-- apply as `postgres` (supautils delegates policy statements on this
+-- table). Do NOT re-add the ALTER: the live-policies guard proves RLS
+-- is enabled by reading the catalog instead (scripts/e2e/live-policies.sql).
+-- See ADR-0012.
 
 CREATE POLICY "Conversation participants can read chat images"
   ON storage.objects

@@ -16,6 +16,8 @@ const referenceDate = "2026-10-30T12:00:00.000Z"
 const options: MapProductOptions = {
   referenceDate,
   resolveImageUrl: (storagePath) => `https://cdn.example.com/${storagePath}`,
+  resolvePublicImageUrl: (storagePath) =>
+    `https://cdn.example.com/public/${storagePath}`,
 }
 
 const baseRow: ProductRow = {
@@ -90,6 +92,7 @@ describe("mapProductSummary", () => {
       alt: "Foto principal",
       sortOrder: 0,
       isPrimary: true,
+      publicUrl: "https://cdn.example.com/public/seller/image-1.png",
     })
     expect(product.seller).toEqual({
       id: "seller-1",
@@ -228,6 +231,30 @@ describe("mapProductDetail", () => {
 
     expect(mapProductDetail(row, options).description).toBe("")
   })
+
+  it("resolves the public Storage URL for every gallery image", () => {
+    const product = mapProductDetail(baseRow, options)
+
+    expect(product.images.map((image) => image.publicUrl)).toEqual([
+      "https://cdn.example.com/public/seller/image-1.png",
+      "https://cdn.example.com/public/seller/image-3.png",
+      "https://cdn.example.com/public/seller/image-2.png",
+    ])
+  })
+
+  it("uses a null public URL when no public resolver is injected", () => {
+    const optionsWithoutPublicUrl: MapProductOptions = {
+      referenceDate,
+      resolveImageUrl: options.resolveImageUrl,
+    }
+
+    const product = mapProductDetail(baseRow, optionsWithoutPublicUrl)
+
+    expect(product.images.every((image) => image.publicUrl === null)).toBe(
+      true,
+    )
+    expect(product.image?.publicUrl).toBeNull()
+  })
 })
 
 describe("mapProductSearchRow", () => {
@@ -279,6 +306,7 @@ describe("mapProductSearchRow", () => {
       alt: "Foto principal",
       sortOrder: 0,
       isPrimary: true,
+      publicUrl: "https://cdn.example.com/public/seller/image-1.png",
     })
   })
 

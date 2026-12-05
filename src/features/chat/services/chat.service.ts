@@ -1,3 +1,4 @@
+import { getListingImageUrl } from "@/features/listings/utils/listing-image-url";
 import { createClient } from "@/lib/supabase/server";
 
 import {
@@ -159,11 +160,7 @@ function mapConversation(
       location: row.product_neighborhood
         ? `${row.product_city} - ${row.product_neighborhood}`
         : row.product_city,
-      imageUrl: getPublicImageUrl(
-        supabase,
-        "product-images",
-        row.product_image_path,
-      ),
+      imageUrl: getListingImageUrl(row.product_image_path ?? "") || null,
     },
     lastMessage,
     unreadCount: Number(row.unread_count),
@@ -203,11 +200,7 @@ function mapConversationDetails(
       location: product.neighborhood
         ? `${product.city} - ${product.neighborhood}`
         : product.city,
-      imageUrl: getPublicImageUrl(
-        supabase,
-        "product-images",
-        images[0]?.storage_path ?? null,
-      ),
+      imageUrl: getListingImageUrl(images[0]?.storage_path ?? "") || null,
     },
   };
 }

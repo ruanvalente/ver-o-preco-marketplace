@@ -1,8 +1,12 @@
 import { expect } from "@playwright/test";
 
 import { e2e, namespacedEntity } from "../fixtures";
+import { e2ePassword } from "../e2e-password";
 
-const password = "e2e-only-password";
+// Lazy on purpose: reading the password at module load would fail
+// `playwright test --list` (and any other spec import) before the
+// ephemeral stack is provisioned.
+const password = () => e2ePassword();
 
 function buyerEmail(parallelIndex: number): string {
   const run = process.env.E2E_RUN_ID ?? "local";
@@ -50,7 +54,7 @@ e2e.describe("autenticação e favoritos", () => {
 
     await page.goto("/login");
     await page.getByLabel("E-mail").fill(buyerEmail(testInfo.parallelIndex));
-    await page.getByLabel("Senha", { exact: true }).fill(password);
+    await page.getByLabel("Senha", { exact: true }).fill(password());
     await markLoginAttempt(page, testInfo.parallelIndex, testInfo.project.name);
     await page.getByRole("button", { name: "Entrar na conta" }).click();
 
@@ -87,7 +91,7 @@ e2e.describe("autenticação e favoritos", () => {
     // by the favorite action; storageState remains available for auxiliary tests.
     await page.goto("/login");
     await page.getByLabel("E-mail").fill(buyerEmail(testInfo.parallelIndex));
-    await page.getByLabel("Senha", { exact: true }).fill(password);
+    await page.getByLabel("Senha", { exact: true }).fill(password());
     await markLoginAttempt(page, testInfo.parallelIndex, testInfo.project.name);
     await page.getByRole("button", { name: "Entrar na conta" }).click();
     await expect(page).toHaveURL(/\/(dashboard|products)?(?:\?.*)?$/, { timeout: 20_000 });

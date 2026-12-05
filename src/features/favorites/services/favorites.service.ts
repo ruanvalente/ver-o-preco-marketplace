@@ -1,6 +1,6 @@
-import type { SupabaseClient } from "@supabase/supabase-js"
 import { cache } from "react"
 
+import { getListingImageUrl } from "@/features/listings/utils/listing-image-url"
 import { createClient } from "@/lib/supabase/server"
 import type {
   ProductSummary,
@@ -30,25 +30,6 @@ function failure<T>(context: string, error: unknown): ServiceResult<T> {
   return { ok: false, error: FAVORITES_LOAD_ERROR }
 }
 
-function createMapperOptions(supabase: SupabaseClient) {
-  return {
-    referenceDate: new Date().toISOString(),
-    resolveImageUrl: (storagePath: string) => {
-      if (!storagePath) {
-        return ""
-      }
-
-      if (storagePath.startsWith("/") || storagePath.startsWith("http")) {
-        return storagePath
-      }
-
-      return supabase.storage
-        .from("product-images")
-        .getPublicUrl(storagePath).data.publicUrl
-    },
-  }
-}
-
 /**
  * Lê os favoritos do usuário autenticado. O RLS limita o resultado ao dono
  * da sessão; `userId` só restringe novamente o conjunto da consulta.
@@ -74,7 +55,10 @@ export async function getFavoriteProducts(
       return failure("getFavoriteProducts", error)
     }
 
-    const options = createMapperOptions(supabase)
+    const options = {
+      referenceDate: new Date().toISOString(),
+      resolveImageUrl: getListingImageUrl,
+    }
     const rows = data ?? []
     const products: ProductSummary[] = []
     let unavailableCount = 0
@@ -119,7 +103,10 @@ const fetchFavoriteProductIds = cache(
       const supabase = await createClient()
       // Public catalog pages also render for visitors. The favorites table
       // intentionally has no anon privileges, so avoid querying it without a
-      // verified session; RLS remains the authority for authenticated reads.
+      // verified session. RLS remains the primary layer for authenticated
+      // reads; the query below also filters explicitly by the session
+      // user's id, so a broken RLS policy alone cannot leak another
+      // user's favorites.
       const { data: { user }, error: authError } = await supabase.auth.getUser()
       if (authError || !user) {
         return { ok: true, data: [] }
@@ -127,6 +114,7 @@ const fetchFavoriteProductIds = cache(
       const { data, error } = await supabase
         .from("favorites")
         .select("product_id")
+        .eq("user_id", user.id)
         .in("product_id", productIds)
 
       if (error) {
@@ -146,9 +134,12 @@ const fetchFavoriteProductIds = cache(
 /**
  * Busca os favoritos do usuário para um conjunto de produtos em uma consulta.
  *
- * O resultado é deduplicado por request (`cache()`), não entre requisições: a
- * política RLS continua sendo a única fonte de autorização e a sessão nunca é
- * compartilhada entre usuários.
+ * O resultado é deduplicado por request (`cache()`), não entre requisições.
+ * A consulta filtra explicitamente por `user_id` da sessão, como defesa em
+ * profundidade: mesmo que a política RLS falhe ou seja alterada por engano,
+ * o serviço só pede os favoritos do usuário autenticado. A RLS continua
+ * sendo a camada principal de autorização e a sessão nunca é compartilhada
+ * entre usuários.
  */
 export function getFavoriteProductIds(
   productIds: string[],

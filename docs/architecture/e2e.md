@@ -64,6 +64,27 @@ o GoTrue falhar ao autenticar por password com erro de schema.
 
 ## CI
 
+GitHub Actions emite linhas `e2e_provision` com fase, duração em segundos e
+código de saída. Para coletar localmente, use `E2E_PHASE_TIMINGS=1`. A duração
+de `stack_start` inclui o trabalho do CLI e de Docker, inclusive eventuais
+downloads; não é um tempo isolado de pull. Nenhuma chave, credencial ou saída
+bruta do CLI entra nessas linhas. Para comparar mudanças de provisionamento
+(#157), registre a mediana de no mínimo cinco execuções comparáveis por
+variante e mantenha os gates de E2E e Live Policies.
+
+O harness com stubs roda uma vez, em paralelo ao check de código, sem subir
+Docker nem baixar o Supabase CLI. E2E e Live Policies bloqueiam se o harness
+falhar. Em caso de falha, baixe `e2e-infra-diagnostics` na página da execução
+para ver o código de saída e a linha reportada pelo harness. Para falhas de
+navegador, consulte os artefatos Playwright existentes. Se a causa for
+transitória, use **Re-run failed jobs** na mesma execução do GitHub Actions,
+ou `gh run rerun RUN_ID --failed` com a sua sessão autenticada.
+
+A versão do Supabase CLI fica fixa em `SUPABASE_CLI_VERSION` no workflow.
+Ao atualizar o pin, valide os dois jobs com Supabase efêmero antes de merge.
+As metas e o protocolo de comparativo estão no
+[plano da issue #155](../plans/031-issue-155-ci-reliability.md).
+
 O job `e2e` usa `ubuntu-latest`, `supabase/setup-cli` e o runtime
 Docker-compatible já disponível no runner. O ambiente é criado com o namespace
 `e2e_<github.run_id>_<worker_id>`, populado pelo seed local e removido em
@@ -73,11 +94,19 @@ Após o provisionamento, a CI também executa a matriz SQL diretamente no
 contêiner PostgreSQL local, antes do Playwright (que a repete no modo
 `E2E_SUPABASE_EXTERNAL=1`). A transação do INSERT `service_role` é revertida.
 
-Como `realtime.messages` já tem RLS habilitado e a CLI não pode alterar essa
-tabela gerenciada, o CI define `E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE=1`.
-O harness remove somente o `ALTER TABLE` redundante da cópia descartável de
-`0007_chat.sql`; as migrations versionadas e a execução local permanecem
-inalteradas, assim como as políticas de autorização Realtime.
+`realtime.messages` já tem RLS habilitado pela própria extensão, e o
+`postgres` não pode alterar essa tabela gerenciada (dono
+`supabase_realtime_admin`), então o `ALTER TABLE ... ENABLE ROW LEVEL
+SECURITY` redundante foi removido de `migrations/0007_chat.sql` (issue
+#144, ADR-0012). As migrations são copiadas verbatim para o workspace
+efêmero, sem nenhum strip, e o guarda SQL de live-policies prova que o
+RLS está habilitado lendo o catálogo (`relrowsecurity`), em vez de
+tentar ativá-lo.
+
+O job `live-policies` roda `bun run test:e2e:live` no ambiente efêmero.
+Ele valida downloads no bucket privado de fotos de anúncios, o acesso ao
+Storage de chat e avatares e a entrega de mensagens via Realtime. O teste
+envia a mensagem após o evento de prontidão de Postgres Changes.
 
 ## Segurança e isolamento
 
@@ -86,7 +115,10 @@ Fixtures futuras devem usar `e2e/fixtures.ts`, storage states somente em
 setup/cleanup server-side, nunca deve ser enviada a `NEXT_PUBLIC_*`, browser,
 storageState, trace, screenshot, vídeo ou log. O seed não contém credenciais
 reais; as contas usam domínio `.example.test` e senha exclusiva do ambiente
-efêmero.
+efêmero: a senha é gerada por execução pelo `scripts/e2e/supabase.sh`
+(issue #119), substituída no seed do workspace e lida pelas fixtures de
+`$WORKSPACE/e2e-password` (ou de `E2E_PASSWORD`), sem nenhuma senha literal
+versionada.
 
 ## Autenticação das fixtures
 

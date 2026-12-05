@@ -5,6 +5,12 @@ import { describe, expect, it, vi } from "vitest"
 import { MessageList } from "../components/message-list"
 import type { ChatMessage } from "../types/chat.types"
 
+vi.mock("../services/chat-storage.service", () => ({
+  // Nunca resolve: o estado de carregamento da imagem fica determinístico
+  // no teste de loading, sem depender do cliente Supabase.
+  getChatImageUrl: vi.fn(() => new Promise(() => {})),
+}))
+
 const currentUserId = "22222222-2222-4222-8222-222222222222"
 
 function createMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
@@ -98,5 +104,43 @@ describe("MessageList accessibility", () => {
     renderList()
 
     expect(getLog()).toHaveAttribute("aria-busy", "false")
+  })
+
+  it("shows image loading without a nested status region", () => {
+    renderList({
+      messages: [
+        createMessage({
+          type: "image",
+          content: "",
+          attachmentPath:
+            "11111111-1111-4111-8111-111111111111/photo.png",
+          imageUrl: null,
+        }),
+      ],
+      announcedMessageIds: new Set(["message-1"]),
+    })
+
+    expect(screen.getByText("Carregando imagem…")).toBeInTheDocument()
+    expect(screen.queryByRole("status")).toBeNull()
+  })
+
+  it("announces a received image with its description", () => {
+    renderList({
+      messages: [
+        createMessage({
+          type: "image",
+          content: "",
+          attachmentPath:
+            "11111111-1111-4111-8111-111111111111/photo.png",
+          imageUrl: "https://cdn.example.com/chat/photo.png",
+        }),
+      ],
+      announcedMessageIds: new Set(["message-1"]),
+    })
+
+    expect(
+      screen.getByRole("img", { name: "Imagem enviada na conversa" }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("status")).toBeNull()
   })
 })

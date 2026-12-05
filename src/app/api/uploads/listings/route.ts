@@ -52,7 +52,6 @@ export async function POST(request: Request) {
   }
 
   const result = await uploadListingImageForUser({
-    supabase: context.supabase,
     userId: context.userId,
     formData,
   })

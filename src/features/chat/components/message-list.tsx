@@ -51,11 +51,7 @@ function PrivateChatImage({
   }
 
   if (isLoading || !imageUrl) {
-    return (
-      <span role="status" className="text-sm">
-        Carregando imagem…
-      </span>
-    )
+    return <span className="text-sm">Carregando imagem…</span>
   }
 
   return (

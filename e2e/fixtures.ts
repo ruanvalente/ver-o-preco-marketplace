@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { e2ePassword } from "./e2e-password";
+
 export const e2eNamespace = (parallelIndex: number) => [
   "e2e",
   process.env.E2E_RUN_ID ?? "local",
@@ -94,7 +96,7 @@ async function createAuthenticatedState(
         const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
           method: "POST",
           headers: { apikey: key, "content-type": "application/json" },
-          body: JSON.stringify({ email, password: "e2e-only-password" }),
+          body: JSON.stringify({ email, password: e2ePassword() }),
         });
         if (!response.ok) throw new Error(`Supabase E2E sign-in failed (${response.status}).`);
         return response.json() as Promise<{ access_token: string; refresh_token: string; expires_in: number; expires_at?: number; token_type: string; user: unknown }>;
