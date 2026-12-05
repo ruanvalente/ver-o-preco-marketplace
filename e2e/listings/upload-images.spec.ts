@@ -19,7 +19,10 @@ e2e.describe("upload de imagens do anúncio", () => {
         page.getByRole("img", { name: "Imagem 1" }),
       ).toBeVisible();
       await expect(
-        images.locator("li").first().getByText("Principal", { exact: true }),
+        images
+          .locator("li")
+          .first()
+          .locator("span", { hasText: "Principal" }),
       ).toBeVisible();
     },
   );
@@ -39,10 +42,16 @@ e2e.describe("upload de imagens do anúncio", () => {
       .click();
 
     await expect(
-      images.locator("li").nth(1).getByText("Principal", { exact: true }),
+      images
+        .locator("li")
+        .nth(1)
+        .locator("span", { hasText: "Principal" }),
     ).toBeVisible();
     await expect(
-      images.locator("li").first().getByText("Principal", { exact: true }),
+      images
+        .locator("li")
+        .first()
+        .locator("span", { hasText: "Principal" }),
     ).toHaveCount(0);
   });
 
