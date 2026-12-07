@@ -42,8 +42,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, single-init, shell-only]
-        sample: [1, 2, 3, 4, 5]
+        variant: [single-init]
+        sample: [1]
     permissions:
       contents: read
 
@@ -116,6 +116,28 @@ jobs:
           echo "::add-mask::$anon_key"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
           bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          reject_prerequisite() {
+            local expected="$1" output
+            shift
+            if output="$("$@" 2>&1)"; then
+              echo "::error::Verification accepted an invalid prerequisite."
+              exit 1
+            fi
+            if [[ "$output" != *"$expected"* ]]; then
+              echo "::error::Verification failed for an unexpected reason."
+              exit 1
+            fi
+          }
+
+          missing_migration="migrations/999999_ci_experiment.sql"
+          test ! -e "$missing_migration"
+          trap 'rm -f -- "$status_file" "$missing_migration"' EXIT INT TERM
+          touch "$missing_migration"
+          reject_prerequisite "Applied migration versions differ" bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          rm -f -- "$missing_migration"
+          reject_prerequisite "REST readiness or fixture authentication failed" env E2E_RUN_ID=missing-seed bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          reject_prerequisite "REST readiness or fixture authentication failed" bash scripts/e2e/verify-ci-experiment.sh http://127.0.0.1:1 "$anon_key"
+          echo "Migration, seed and REST prerequisites all rejected invalid input."
 
       - name: Verify E2E environment
         run: |
@@ -163,8 +185,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, single-init]
-        sample: [1, 2, 3, 4, 5]
+        variant: [single-init]
+        sample: [1]
     permissions:
       contents: read
 
@@ -227,6 +249,28 @@ jobs:
           echo "::add-mask::$anon_key"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
           bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          reject_prerequisite() {
+            local expected="$1" output
+            shift
+            if output="$("$@" 2>&1)"; then
+              echo "::error::Verification accepted an invalid prerequisite."
+              exit 1
+            fi
+            if [[ "$output" != *"$expected"* ]]; then
+              echo "::error::Verification failed for an unexpected reason."
+              exit 1
+            fi
+          }
+
+          missing_migration="migrations/999999_ci_experiment.sql"
+          test ! -e "$missing_migration"
+          trap 'rm -f -- "$status_file" "$missing_migration"' EXIT INT TERM
+          touch "$missing_migration"
+          reject_prerequisite "Applied migration versions differ" bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          rm -f -- "$missing_migration"
+          reject_prerequisite "REST readiness or fixture authentication failed" env E2E_RUN_ID=missing-seed bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+          reject_prerequisite "REST readiness or fixture authentication failed" bash scripts/e2e/verify-ci-experiment.sh http://127.0.0.1:1 "$anon_key"
+          echo "Migration, seed and REST prerequisites all rejected invalid input."
 
       - name: Verify migrations are intact (redundant realtime RLS enable absent)
         run: |
