@@ -55,7 +55,7 @@ describe("LandingPage", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Compre e venda perto de você, sem taxas e sem burocracia.",
+        name: "Compre e venda perto de você, sem comissão sobre a venda.",
       }),
     ).toBeInTheDocument();
     expect(

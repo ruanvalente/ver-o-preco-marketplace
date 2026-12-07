@@ -18,7 +18,7 @@ export function LandingFooter() {
             <BrandLogo />
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
               O marketplace regional do Pará para comprar e vender com quem está
-              perto. Simples, local e sem taxas.
+              perto. Sem comissão sobre a venda.
             </p>
           </div>
 
