@@ -1,0 +1,282 @@
+name: CI experiment 157 and 159
+
+on:
+  push:
+    branches: [codex/ci-experiments-157-159]
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: "3.5.0"
+
+jobs:
+  e2e-infra:
+    name: E2E infrastructure harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate E2E infrastructure harness
+        shell: bash
+        run: bash scripts/e2e/supabase.test.sh 2>&1 | tee "$RUNNER_TEMP/e2e-infra.log"
+
+      - name: Upload harness diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-infra-diagnostics
+          path: ${{ runner.temp }}/e2e-infra.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e:
+    name: E2E (${{ matrix.variant }}, ${{ matrix.sample }})
+    needs: e2e-infra
+    # A failed harness must fail the existing required check, not skip it.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, single-init, shell-only]
+        sample: [1, 2, 3, 4, 5]
+    permissions:
+      contents: read
+
+    env:
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      E2E_REAL: "1"
+      E2E_RUN_ID: ${{ github.run_id }}
+      E2E_WORKER_ID: "0"
+
+    steps:
+      - name: Require successful infrastructure harness
+        if: needs.e2e-infra.result != 'success'
+        run: |
+          echo "::error::E2E infrastructure harness did not pass; inspect its job and diagnostics artifact."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.6"
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright browser
+        env:
+          EXPERIMENT_VARIANT: ${{ matrix.variant }}
+        run: |
+          if [[ "$EXPERIMENT_VARIANT" == shell-only ]]; then
+            bunx playwright install --with-deps --only-shell chromium
+          else
+            bunx playwright install --with-deps chromium
+          fi
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Provision ephemeral Supabase
+        id: provision
+        env:
+          EXPERIMENT_VARIANT: ${{ matrix.variant }}
+        run: |
+          status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
+          trap 'rm -f -- "$status_file"' EXIT INT TERM
+          if [[ "$EXPERIMENT_VARIANT" == single-init ]]; then
+            sed -i '/^    phase_begin local_reset$/,/^    phase_begin post_reset_readiness$/{ /^    phase_begin post_reset_readiness$/!d; }' scripts/e2e/supabase.sh
+          fi
+          bash scripts/e2e/supabase.sh setup
+          supabase status -o env --workdir .e2e/supabase > "$status_file"
+          api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
+          anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
+          [[ "$api_url" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+$ ]] || { echo "Supabase API não-local"; exit 1; }
+          test -n "$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
+          echo "::add-mask::$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
+          bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+
+      - name: Verify E2E environment
+        run: |
+          test "$NEXT_PUBLIC_SUPABASE_URL" != "https://placeholder.invalid"
+          test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
+
+      # The E2E runner checks PostgreSQL privileges before starting Playwright.
+      - name: E2E tests
+        env:
+          E2E_SUPABASE_EXTERNAL: "1"
+        run: bun run test:e2e
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts ${{ matrix.variant }}-${{ matrix.sample }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Teardown ephemeral Supabase
+        if: always() && (steps.provision.outcome == 'success' || steps.provision.outcome == 'failure' || steps.provision.outcome == 'cancelled')
+        run: bash scripts/e2e/supabase.sh stop
+
+  # Issue #117 (A4): live RLS and Storage policy tests. This job provisions
+  # the same ephemeral local Supabase stack with the migrations copied
+  # verbatim — there is no realtime RLS strip anymore (issue #144, ADR-0012:
+  # the redundant ALTER TABLE on realtime.messages was removed from
+  # migration 0007_chat.sql because RLS is already enabled on that table
+  # by the realtime extension). The SQL guard
+  # (scripts/e2e/live-policies.sql) and e2e/live-policies.spec.ts then
+  # prove the Storage bucket policies and the realtime RLS policies live
+  # by reading the catalog. Removing or weakening any of those policies
+  # fails this job.
+  live-policies:
+    name: Live policies (${{ matrix.variant }}, ${{ matrix.sample }})
+    needs: e2e-infra
+    # A failed harness must fail the existing required check, not skip it.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, single-init]
+        sample: [1, 2, 3, 4, 5]
+    permissions:
+      contents: read
+
+    env:
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+      E2E_REAL: "1"
+      E2E_RUN_ID: ${{ github.run_id }}
+      E2E_WORKER_ID: "0"
+
+    steps:
+      - name: Require successful infrastructure harness
+        if: needs.e2e-infra.result != 'success'
+        run: |
+          echo "::error::E2E infrastructure harness did not pass; inspect its job and diagnostics artifact."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.6"
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Provision ephemeral Supabase (migrations intact)
+        id: provision
+        env:
+          EXPERIMENT_VARIANT: ${{ matrix.variant }}
+        run: |
+          status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
+          trap 'rm -f -- "$status_file"' EXIT INT TERM
+          if [[ "$EXPERIMENT_VARIANT" == single-init ]]; then
+            sed -i '/^    phase_begin local_reset$/,/^    phase_begin post_reset_readiness$/{ /^    phase_begin post_reset_readiness$/!d; }' scripts/e2e/supabase.sh
+          fi
+          bash scripts/e2e/supabase.sh setup
+          supabase status -o env --workdir .e2e/supabase > "$status_file"
+          api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$status_file" | tr -d '"' | head -n1)"
+          anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$status_file" | tr -d '"' | head -n1)"
+          [[ "$api_url" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+$ ]] || { echo "Supabase API não-local"; exit 1; }
+          test -n "$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$api_url" >> "$GITHUB_ENV"
+          echo "::add-mask::$anon_key"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon_key" >> "$GITHUB_ENV"
+          bash scripts/e2e/verify-ci-experiment.sh "$api_url" "$anon_key"
+
+      - name: Verify migrations are intact (redundant realtime RLS enable absent)
+        run: |
+          # Issue #144 / ADR-0012: the redundant ALTER TABLE on
+          # realtime.messages was removed from 0007_chat.sql (RLS is already
+          # enabled by the realtime extension). The copy must not contain it;
+          # the SQL guard proves RLS is enabled by reading the catalog.
+          # Use -x (whole-line match) like scripts/e2e/supabase.test.sh:
+          # the explanatory comment left by #144 in 0007 quotes the
+          # statement text, so a substring grep would false-positive on it.
+          if grep -Fqx 'ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;' \
+            .e2e/supabase/supabase/migrations/0007_chat.sql; then
+            echo "Redundant realtime RLS enable is back in 0007_chat.sql (see ADR-0012)." >&2
+            exit 1
+          fi
+
+      - name: Verify E2E environment
+        run: |
+          test "$NEXT_PUBLIC_SUPABASE_URL" != "https://placeholder.invalid"
+          test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "placeholder-key"
+
+      - name: Verify ephemeral database privileges
+        run: |
+          docker exec -i supabase_db_ver-o-preco-e2e \
+            psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < scripts/e2e/privileges.sql > /dev/null
+
+      - name: Verify live Storage and realtime policies
+        run: |
+          docker exec -i supabase_db_ver-o-preco-e2e \
+            psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < scripts/e2e/live-policies.sql > /dev/null
+
+      # This suite uses API fixtures and the Supabase client, not a browser.
+      - name: Live policy tests
+        env:
+          E2E_SUPABASE_EXTERNAL: "1"
+        run: bun run test:e2e:live
+
+      - name: Upload Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-live-policies-artifacts ${{ matrix.variant }}-${{ matrix.sample }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Teardown ephemeral Supabase
+        if: always() && (steps.provision.outcome == 'success' || steps.provision.outcome == 'failure' || steps.provision.outcome == 'cancelled')
+        run: bash scripts/e2e/supabase.sh stop
