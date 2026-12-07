@@ -27,7 +27,7 @@ vi.mock("@/lib/supabase/public", () => ({
   }),
 }))
 
-import { getProductById, getProducts } from "../services/products.service"
+import { getProductById, getProductCategories, getProducts } from "../services/products.service"
 
 type QueryResult = {
   data: unknown
@@ -116,6 +116,29 @@ const searchRow = {
 describe("products.service", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe("getProductCategories", () => {
+    it("maps category fields and normalizes the count", async () => {
+      fromMock.mockReturnValue(createQuery({
+        data: [{ id: "category-1", slug: "celulares", name: "Celulares", product_count: "2" }],
+        error: null,
+      }))
+
+      await expect(getProductCategories()).resolves.toEqual({
+        ok: true,
+        data: [{ id: "category-1", slug: "celulares", name: "Celulares", count: 2 }],
+      })
+    })
+
+    it("returns a service error for an invalid category identifier", async () => {
+      fromMock.mockReturnValue(createQuery({
+        data: [{ id: null, slug: "celulares", name: "Celulares", product_count: 0 }],
+        error: null,
+      }))
+
+      await expect(getProductCategories()).resolves.toMatchObject({ ok: false })
+    })
   })
 
   describe("getProductById", () => {

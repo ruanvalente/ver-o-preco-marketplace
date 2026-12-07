@@ -456,6 +456,21 @@ describe("listing.service", () => {
   })
 
   describe("createListing", () => {
+    it("stops creation when the insert returns an invalid identifier", async () => {
+      supabaseMocks.from.mockReturnValueOnce(createQuery({ data: { id: null }, error: null }))
+
+      const result = await createListing({
+        userId: sellerId,
+        input,
+        images,
+        publish: true,
+      })
+
+      expect(result).toMatchObject({ ok: false })
+      expect(supabaseMocks.from).toHaveBeenCalledTimes(1)
+      expect(supabaseMocks.rpc).not.toHaveBeenCalled()
+    })
+
     it("creates a draft, attaches images and publishes when requested", async () => {
       const insertQuery = createQuery({
         data: { id: listingId },

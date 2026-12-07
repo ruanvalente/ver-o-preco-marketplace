@@ -68,12 +68,13 @@ export async function getProductCategories(): Promise<
 
     return {
       ok: true,
-      data: (data ?? []).map((row) => ({
-        id: row.id as string,
-        slug: row.slug as string,
-        name: row.name as string,
-        count: Number(row.product_count ?? 0),
-      })),
+      data: (data ?? []).map(({ id, slug, name, product_count }) => {
+        if (typeof id !== "string" || typeof slug !== "string" || typeof name !== "string") {
+          throw new Error("Invalid product category response")
+        }
+
+        return { id, slug, name, count: Number(product_count ?? 0) }
+      }),
     }
   } catch (error) {
     console.error("[products] getProductCategories", error)

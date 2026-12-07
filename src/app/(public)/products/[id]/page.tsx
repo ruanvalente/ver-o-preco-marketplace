@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
-import { Suspense } from "react"
+import { cache, Suspense } from "react"
 import { ArrowLeft } from "lucide-react"
 
 import { ProductDetailSkeleton } from "@/features/products/components/detail/product-detail-skeleton"
@@ -17,6 +17,8 @@ import { getCurrentUser } from "@/features/auth/services/session.service"
 import { getFavoriteProductIds } from "@/features/favorites/services/favorites.service"
 import { getSiteUrl } from "@/lib/site-url"
 
+const getProductForRender = cache(getProductById)
+
 type ProductDetailPageProps = {
   params: Promise<{ id: string }>
 }
@@ -25,7 +27,7 @@ export async function generateMetadata({
   params,
 }: ProductDetailPageProps): Promise<Metadata> {
   const { id } = await params
-  const result = await getProductById(id)
+  const result = await getProductForRender(id)
 
   if (!result.ok) {
     return {
@@ -77,7 +79,7 @@ export async function generateMetadata({
 export async function ProductDetailContent({ params }: ProductDetailPageProps) {
   await connection()
   const { id } = await params
-  const result = await getProductById(id)
+  const result = await getProductForRender(id)
 
   if (!result.ok) {
     return <ProductErrorState message={result.error} retryHref={`/products/${id}`} />
