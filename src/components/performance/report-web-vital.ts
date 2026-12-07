@@ -25,9 +25,9 @@ function sanitizeNavigationURL(value: string | undefined): string | undefined {
 /**
  * Reports Core Web Vitals without blocking the page.
  *
- * Development logs to the console; production sends a best-effort beacon to
- * `NEXT_PUBLIC_WEB_VITALS_ENDPOINT` when configured. Observability must never
- * break the application, so transport errors are swallowed.
+ * Collection is paused (ADR-0016): development logs to the console, and no
+ * beacon is sent in any environment. Observability must never break the
+ * application.
  */
 export function reportWebVital(metric: WebVitalMetric): void {
   if (!TRACKED_METRICS.has(metric.name)) {
@@ -42,25 +42,10 @@ export function reportWebVital(metric: WebVitalMetric): void {
     navigationURL: sanitizeNavigationURL(metric.navigationURL),
   };
 
-  if (process.env.NODE_ENV !== "production") {
-    console.info("[web-vitals]", payload);
+  if (process.env.NODE_ENV === "production") {
+    // Paused per ADR-0016: no endpoint resolution and no sendBeacon call.
     return;
   }
 
-  const endpoint =
-    process.env.NEXT_PUBLIC_WEB_VITALS_ENDPOINT ||
-    "/api/observability/web-vitals";
-
-  if (
-    !endpoint ||
-    typeof navigator === "undefined" ||
-    typeof navigator.sendBeacon !== "function"
-  ) {
-    return;
-  }
-
-  try {
-    navigator.sendBeacon(endpoint, JSON.stringify(payload));
-  } catch {
-  }
+  console.info("[web-vitals]", payload);
 }

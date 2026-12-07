@@ -1,11 +1,17 @@
 # Web Vitals — indicative local baseline capture
 
-Status: issue #99 implementation reconciliation (2026-12-02). This file
-provides a repeatable local and production capture procedure; it does
+Status (07/12/2026): collection is paused (issue #118, ADR-0016). The local
+console procedure below remains **indicative only**: it produces no new
+baseline, and no production events are collected while the reporter sends no
+beacons and the route returns `410`. The production steps in section 7 describe
+the pre-pause #99 plan and are not active. See
+`docs/architecture/observability.md` for the dated pause entry and the
+historical #99 audit.
+
+Status histórico (2026-12-02): issue #99 implementation reconciliation. This
+file provides a repeatable local and production capture procedure; it does
 **not** claim a production baseline until Supabase migration and deployment
-steps are completed. See
-`docs/architecture/observability.md` for the full instrumentation audit and the
-delivered/blocked split for issue #99.
+steps are completed.
 
 ## 1. Purpose
 
@@ -32,7 +38,7 @@ samples are not evidence for production regressions.
 - Examples in this document are sanitized: pathname only, UUIDs replaced by
   `:id`, with no query string, hash, token, JWT, raw log or endpoint credential.
 
-## 3. Instrumentation summary (evidence)
+## 3. Instrumentation summary (historical, pre-pause)
 
 - `src/components/performance/web-vitals.tsx:3-12` registers
   `useReportWebVitals` from `next/web-vitals` with a module-level callback
@@ -45,12 +51,14 @@ samples are not evidence for production regressions.
   only `name`, `value`, `rating`, `navigationType` and the sanitized
   `navigationURL`. Sanitization at `:6-23` keeps the `pathname`, drops query
   and hash, and replaces UUIDs with `:id`.
-- Development logs via `console.info("[web-vitals]", payload)` at `:45-48`.
-  Production sends a best-effort `navigator.sendBeacon` JSON string (CORS-safelisted
-  `text/plain`) to `NEXT_PUBLIC_WEB_VITALS_ENDPOINT`, or the internal collector
-  default when no override is set, at `:50-63`. If `sendBeacon` is unavailable,
-  no beacon is sent (`:52-58`), and transport failures are swallowed (`:64-66`)
-  so observability never breaks the app.
+- **Histórico (#99, antes da pausa):** development logged via
+  `console.info("[web-vitals]", payload)`; production sent a best-effort
+  `navigator.sendBeacon` JSON string (CORS-safelisted `text/plain`) to
+  `NEXT_PUBLIC_WEB_VITALS_ENDPOINT` or the internal collector default. Those
+  line numbers no longer exist after ADR-0016. Current code logs at
+  `src/components/performance/report-web-vital.ts:50` and returns in
+  production at `:45-48`, before resolving an endpoint or calling
+  `sendBeacon`.
 
 ## 4. Reproducible local capture procedure
 
@@ -104,7 +112,7 @@ Placeholders above are intentionally not numbers: no metric value was captured
 in this documentation-only batch. The real console output replaces them, and
 `navigationURL` stays pathname-only with record ids masked as `:id`.
 
-## 6. Local indicative evidence captured in this batch
+## 6. Local indicative evidence captured in this batch (historical, #99)
 
 Verification of the plumbing only:
 
@@ -113,13 +121,17 @@ bun run test -- src/components/performance/report-web-vital.test.ts src/componen
 → Test Files 2 passed (2); Tests 7 passed (7); Vitest v5.1.0
 ```
 
-These tests cover development logging, production beacon with/without an
-endpoint, transport failure, URL sanitization, ignored metrics and the stable
-callback. They confirm the instrumentation is intact; they produce no metric
-values. No browser capture was run in this documentation-only lane, so no
-numbers are reported and no production baseline is claimed.
+The command above is kept as #99 historical evidence. The current reporter
+suite — `src/components/performance/report-web-vital.test.ts:40-53` (dev log),
+`:55-72` (no production beacon with or without an endpoint), `:74-83`
+(sanitization) and `:85-92` (allowlist), plus
+`src/components/performance/web-vitals.test.tsx` (stable callback) — covers
+development logging, sanitization, allowlist and the absence of a production
+beacon. It confirms the paused behavior; it produces no metric values. No
+browser capture was run in this documentation-only lane, so no numbers are
+reported and no production baseline is claimed.
 
-## 7. Internal collector and production baseline
+## 7. Internal collector and production baseline (historical, pre-pause)
 
 The approved internal collector uses:
 
