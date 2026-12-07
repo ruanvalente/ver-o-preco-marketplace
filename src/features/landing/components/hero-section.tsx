@@ -35,7 +35,7 @@ export function HeroSection() {
               <span aria-hidden="true" className="text-border">
                 •
               </span>
-              <span>Comércio Seguro e Local</span>
+              <span>Compra e venda local</span>
             </p>
 
             <h1
@@ -43,12 +43,12 @@ export function HeroSection() {
               className="mt-6 text-balance text-headline-xl-mobile font-extrabold leading-[1.15] tracking-tight text-foreground sm:text-headline-xl lg:text-5xl"
             >
               Compre e venda perto de você,{" "}
-              <span className="text-primary">sem taxas e sem burocracia.</span>
+              <span className="text-primary">sem comissão sobre a venda.</span>
             </h1>
 
             <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
               O Ver-o-Preço conecta quem quer vender com quem está por perto, no
-              Pará. Anuncie em minutos, converse pelo chat seguro e combine tudo
+              Pará. Publique seu anúncio, converse pelo chat e combine tudo
               direto com o vizinho — sem comissões e sem intermediários.
             </p>
 
@@ -95,7 +95,7 @@ export function HeroSection() {
 
             <div
               role="img"
-              aria-label="Prévia do aplicativo Ver-o-Preço com anúncios próximos e uma conversa no Chat Seguro"
+              aria-label="Prévia do aplicativo Ver-o-Preço com anúncios próximos e uma conversa no chat"
               className="relative"
             >
               <PhoneMockup className="relative z-10 sm:translate-x-6" />

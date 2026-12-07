@@ -19,9 +19,9 @@ export function ChatPreviewCard({ className }: ChatPreviewCardProps) {
           <ShieldCheck aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-foreground">Chat Seguro</p>
+          <p className="text-sm font-semibold text-foreground">Chat do anúncio</p>
           <p className="text-badge-label text-success-strong">
-            Conversa protegida
+            Conversa pela plataforma
           </p>
         </div>
       </div>
