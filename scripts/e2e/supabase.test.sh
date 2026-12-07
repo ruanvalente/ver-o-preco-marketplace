@@ -52,9 +52,31 @@ EOF
 cat >"$BIN/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-test "${1:-}" = "info"
-printf 'DOCKER_HOST=%s\n' "${DOCKER_HOST:-}" >>"${FAKE_DOCKER_LOG:?}"
-exit "${FAKE_DOCKER_INFO_STATUS:-0}"
+case "${1:-}" in
+  info)
+    printf 'DOCKER_HOST=%s\n' "${DOCKER_HOST:-}" >>"${FAKE_DOCKER_LOG:?}"
+    exit "${FAKE_DOCKER_INFO_STATUS:-0}" ;;
+  ps|volume|network)
+    if [[ "${FAKE_DOCKER_INVENTORY_ERROR:-}" == "$1" ]]; then exit 2; fi
+    if [[ "${FAKE_DOCKER_INVENTORY:-}" == "$1" ]]; then printf '%s\n' "supabase_ver-o-preco-e2e"; fi ;;
+  exec)
+    if [[ "${FAKE_MIGRATIONS_MISSING:-0}" != 1 ]]; then printf '%s\n' "${FAKE_MIGRATION_VERSIONS:?}"; fi ;;
+  *) exit 2 ;;
+esac
+EOF
+REAL_NODE="$(command -v node)"
+export REAL_NODE
+cat >"$BIN/node" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == */verify-seed.mjs ]]; then
+  test -s "$2"
+  test "$3" = "e2e_harness_0_0"
+  test "${E2E_VERIFY_API_URL:-}" = "http://127.0.0.1:54321"
+  test "${E2E_VERIFY_ANON_KEY:-}" = "sb_publishable_fake-key"
+  exit "${FAKE_SEED_STATUS:-0}"
+fi
+exec "$REAL_NODE" "$@"
 EOF
 cat >"$BIN/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -200,6 +222,42 @@ FAKE_HTTP_CODE=204 E2E_WORKSPACE="$CI_WORKSPACE" \
 ! grep -Fq 'E2E_SUPABASE_SKIP_REALTIME_RLS_ENABLE' "$ROOT/.github/workflows/ci.yml"
 diff -q "$ROOT/migrations/0007_chat.sql" "$CI_WORKSPACE/supabase/migrations/0007_chat.sql"
 E2E_WORKSPACE="$CI_WORKSPACE" bash "$ROOT/scripts/e2e/supabase.sh" stop >/dev/null 2>&1
+
+# Only an opted-in, fresh GitHub-hosted Linux job can skip the reset.
+export FAKE_MIGRATION_VERSIONS
+FAKE_MIGRATION_VERSIONS="$(printf '%s\n' "$ROOT"/migrations/*.sql | sed -E 's#^.*/([0-9]+)_.*#\1#')"
+run_ci_setup() {
+  GITHUB_ACTIONS=true RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT:-github-hosted}" RUNNER_OS=Linux \
+    E2E_SINGLE_INIT=1 run_setup
+}
+E2E_WORKSPACE="$TMP/ver-o-preco-single/workspace" run_ci_setup >"$TMP/single" 2>&1
+grep -q 'phase=verify_single_initialization .*exit_code=0' "$TMP/single"
+! grep -q 'phase=local_reset ' "$TMP/single"
+E2E_WORKSPACE="$TMP/ver-o-preco-single/workspace" run_ci_setup >"$TMP/reused" 2>&1
+grep -q 'phase=local_reset .*exit_code=0' "$TMP/reused"
+
+for resource in ps volume network; do
+  FAKE_DOCKER_INVENTORY="$resource" E2E_WORKSPACE="$TMP/ver-o-preco-$resource/workspace" \
+    run_ci_setup >"$TMP/inventory" 2>&1
+  grep -q 'phase=local_reset .*exit_code=0' "$TMP/inventory"
+done
+FAKE_DOCKER_INVENTORY_ERROR=volume E2E_WORKSPACE="$TMP/ver-o-preco-inventory-error/workspace" \
+  run_ci_setup >"$TMP/inventory-error" 2>&1
+grep -q 'phase=local_reset .*exit_code=0' "$TMP/inventory-error"
+RUNNER_ENVIRONMENT=self-hosted E2E_WORKSPACE="$TMP/ver-o-preco-self-hosted/workspace" \
+  run_ci_setup >"$TMP/self-hosted" 2>&1
+grep -q 'phase=local_reset .*exit_code=0' "$TMP/self-hosted"
+
+for failure in migrations seed; do
+  case "$failure" in
+    migrations) export FAKE_MIGRATIONS_MISSING=1 ;;
+    seed) export FAKE_SEED_STATUS=1 ;;
+  esac
+  if E2E_WORKSPACE="$TMP/ver-o-preco-invalid-$failure/workspace" run_ci_setup >"$TMP/invalid" 2>&1; then exit 1; fi
+  unset FAKE_MIGRATIONS_MISSING FAKE_SEED_STATUS
+  grep -q 'phase=verify_single_initialization .*exit_code=1' "$TMP/invalid"
+  ! grep -q 'phase=local_reset ' "$TMP/invalid"
+done
 
 # 3xx, 4xx and 5xx are rejected; retry reaches a later 2xx.
 for code in 302 401 500; do
