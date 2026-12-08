@@ -16,13 +16,14 @@ e2e.describe("catálogo de produtos", () => {
     const categorySlug = `e2e-${namespace.replace(/_/g, "-")}`;
     const altCategorySlug = `e2e-alt-${namespace.replace(/_/g, "-")}`;
 
-    await page.goto("/products");
+    // Scope by namespaced category to avoid displacement from other parallel E2E runs.
+    await page.goto(`/products?category=${encodeURIComponent(categorySlug)}`);
     await expect(page.getByRole("heading", { name: "Explorar produtos" })).toBeVisible();
     await expect(page.getByRole("link", { name: `Ver detalhes de ${mainTitle}` }).first()).toBeVisible();
 
     // Search by q updates URL and results.
-    await page.goto(`/products?q=${encodeURIComponent(`E2E related ${namespace}`)}`);
-    await expect(page).toHaveURL(new RegExp(`q=${encodeURIComponent("E2E related " + namespace).replace(/%20/g, "(%20|\\+)")}`));
+    await page.goto(`/products?q=${encodeURIComponent(relatedTitle)}`);
+    await expect(page).toHaveURL(/q=E2E(\+|%20)related/);
     await expect(page.getByRole("link", { name: `Ver detalhes de ${relatedTitle}` }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: `Ver detalhes de ${mainTitle}` })).toHaveCount(0);
 
