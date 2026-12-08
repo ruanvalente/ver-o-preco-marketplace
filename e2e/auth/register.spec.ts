@@ -15,11 +15,15 @@ async function fillRegisterForm(
   },
 ) {
   if (options.name !== undefined) await page.getByLabel("Nome completo").fill(options.name);
-  if (options.email !== undefined) await page.getByLabel("E-mail").fill(options.email);
+  if (options.email !== undefined) {
+    await page.getByLabel("E-mail", { exact: true }).fill(options.email);
+  }
   if (options.municipality !== undefined) {
     await page.getByLabel("Município").selectOption({ label: options.municipality });
   }
-  if (options.password !== undefined) await page.getByLabel("Senha", { exact: true }).fill(options.password);
+  if (options.password !== undefined) {
+    await page.getByLabel("Senha", { exact: true }).fill(options.password);
+  }
   if (options.passwordConfirmation !== undefined) {
     await page.getByLabel("Confirmar senha", { exact: true }).fill(options.passwordConfirmation);
   }

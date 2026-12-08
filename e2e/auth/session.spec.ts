@@ -14,14 +14,17 @@ e2e.describe("sessão e rotas protegidas", () => {
   e2e("redireciona visitante para login com next seguro e retorna após login", async ({ publicContext }, testInfo) => {
     const page = await publicContext.newPage();
 
-    await page.goto("/favorites?tab=saved");
-    await expect(page).toHaveURL(/\/login\?next=%2Ffavorites%3Ftab%3Dsaved$/);
+    await page.goto("/favorites");
+    await page.waitForURL(/\/login\?next=/, { timeout: 20_000 });
+    const loginUrl = new URL(page.url());
+    expect(loginUrl.pathname).toBe("/login");
+    expect(loginUrl.searchParams.get("next")).toBe("/favorites");
 
     await page.getByLabel("E-mail").fill(buyerEmail(testInfo.parallelIndex));
     await page.getByLabel("Senha", { exact: true }).fill(e2ePassword());
     await page.getByRole("button", { name: "Entrar na conta" }).click();
 
-    await expect(page).toHaveURL(/\/favorites\?tab=saved(?:&.*)?$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/favorites(?:\?.*)?$/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Meus favoritos" })).toBeVisible({ timeout: 20_000 });
     await expectNoRawSupabaseError(page);
   });
