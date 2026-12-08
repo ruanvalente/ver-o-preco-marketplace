@@ -72,6 +72,22 @@ bruta do CLI entra nessas linhas. Para comparar mudanças de provisionamento
 (#157), registre a mediana de no mínimo cinco execuções comparáveis por
 variante e mantenha os gates de E2E e Live Policies.
 
+Nos runners descartáveis Linux do GitHub Actions, o CI usa a inicialização
+única quando o workspace e os recursos Docker do projeto estão ausentes.
+Após a prontidão REST, o setup compara as versões de migrations aplicadas e
+confere o login de comprador e vendedor do seed daquela execução. Se a
+verificação falhar, os testes não iniciam. O modo local, runners reutilizados
+ou com estado indeterminado seguem com o reset e a checagem REST posterior.
+
+Na [matriz da #157](https://github.com/ruanvalente/ver-o-preco-marketplace/actions/runs/47850253333),
+cinco amostras por variante reduziram a mediana do provisionamento de 92 s
+para 75 s no E2E (18,5%) e de 101 s para 85 s no Live Policies (15,8%).
+As verificações também passaram em
+[execução limpa e rerun](https://github.com/ruanvalente/ver-o-preco-marketplace/actions/runs/47852927607).
+Se o problema persistir após um rerun, execute o workflow manualmente com
+**Run the explicit Supabase reset in disposable test jobs** habilitado.
+O rerun de um job conserva os parâmetros da execução original.
+
 O harness com stubs roda uma vez, em paralelo ao check de código, sem subir
 Docker nem baixar o Supabase CLI. E2E e Live Policies bloqueiam se o harness
 falhar. Em caso de falha, baixe `e2e-infra-diagnostics` na página da execução

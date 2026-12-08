@@ -3,14 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-  insert: vi.fn(),
+  getServiceRoleSupabaseClient: vi.fn(),
   from: vi.fn(),
+  insert: vi.fn(),
 }))
 
 vi.mock("@/lib/supabase/service-role", () => ({
-  getServiceRoleSupabaseClient: vi.fn(() => ({
-    from: mocks.from,
-  })),
+  getServiceRoleSupabaseClient: mocks.getServiceRoleSupabaseClient,
 }))
 
 import { POST } from "./route"
@@ -33,171 +32,99 @@ function createRequest(body: string, origin?: string) {
   })
 }
 
-function createPayload(navigationType = "navigate") {
+function createPayload() {
   return JSON.stringify({
     name: "LCP",
     value: 1800,
     rating: "good",
-    navigationType,
+    navigationType: "navigate",
   })
 }
 
 describe("POST /api/observability/web-vitals", () => {
+  let requestText: ReturnType<typeof vi.spyOn>
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://localhost")
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    mocks.getServiceRoleSupabaseClient.mockReturnValue({ from: mocks.from })
     mocks.from.mockReturnValue({ insert: mocks.insert })
     mocks.insert.mockResolvedValue({ error: null })
+    requestText = vi.spyOn(Request.prototype, "text")
   })
 
   afterEach(() => {
+    requestText.mockRestore()
     vi.unstubAllEnvs()
   })
 
-  it("sanitizes and inserts a tracked metric", async () => {
-    const response = await POST(
-      createRequest(
-        JSON.stringify({
-          name: "LCP",
-          value: 1800,
-          rating: "good",
-          navigationType: "navigate",
-          navigationURL:
-            "https://localhost/products/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?ref=home#top",
-        }),
-        "http://localhost",
-      ),
-    )
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true })
-    expect(mocks.from).toHaveBeenCalledWith("web_vital_events")
-    expect(mocks.insert).toHaveBeenCalledWith({
-      name: "LCP",
-      value: 1800,
-      rating: "good",
-      navigation_type: "navigate",
-      navigation_url: "/products/:id",
-    })
-  })
-
-  it("rejects a divergent Origin", async () => {
-    const response = await POST(
-      createRequest(
-        JSON.stringify({
-          name: "INP",
-          value: 120,
-          rating: "good",
-          navigationType: "navigate",
-        }),
-        "https://evil.example",
-      ),
-    )
-
-    expect(response.status).toBe(403)
+  function expectNoPersistence() {
+    expect(mocks.getServiceRoleSupabaseClient).not.toHaveBeenCalled()
+    expect(mocks.from).not.toHaveBeenCalled()
     expect(mocks.insert).not.toHaveBeenCalled()
+    expect(requestText).not.toHaveBeenCalled()
+  }
+
+  async function expectPaused(response: Response) {
+    expect(response.status).toBe(410)
+    expect(response.headers.get("Cache-Control")).toBe("no-store")
+    expect(await response.json()).toEqual({ ok: false, code: "paused" })
+  }
+
+  it("returns 410 for a previously valid payload with any Origin", async () => {
+    for (const origin of [
+      "http://localhost",
+      "https://evil.example",
+      undefined,
+    ]) {
+      const response = await POST(createRequest(createPayload(), origin))
+      await expectPaused(response)
+    }
+
+    expectNoPersistence()
   })
 
-  it("rejects malformed payloads", async () => {
-    const response = await POST(createRequest("{", "http://localhost"))
+  it("returns 410 for malformed and oversized bodies without reading them", async () => {
+    for (const body of ["{", "x".repeat(2049), "", JSON.stringify(null)]) {
+      const response = await POST(createRequest(body, "http://localhost"))
+      await expectPaused(response)
+    }
 
-    expect(response.status).toBe(400)
-    expect(await response.json()).toEqual({
-      ok: false,
-      code: "invalid_request",
-    })
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expectNoPersistence()
   })
 
-  it("rejects payloads larger than the request limit", async () => {
-    const response = await POST(
-      createRequest("x".repeat(2049), "http://localhost"),
-    )
-
-    expect(response.status).toBe(413)
-    expect(await response.json()).toEqual({
-      ok: false,
-      code: "too_large",
-    })
-    expect(mocks.insert).not.toHaveBeenCalled()
-  })
-
-  it("rejects metrics outside the allowlist", async () => {
-    const response = await POST(
-      createRequest(
-        JSON.stringify({
-          name: "CUSTOM",
-          value: 120,
-          rating: "good",
-          navigationType: "navigate",
-        }),
-        "http://localhost",
-      ),
-    )
-
-    expect(response.status).toBe(400)
-    expect(mocks.insert).not.toHaveBeenCalled()
-  })
-
-  it("returns 503 without exposing the database error", async () => {
-    mocks.insert.mockResolvedValue({
-      error: { message: "raw database error" },
-    })
-
-    const response = await POST(
-      createRequest(
-        JSON.stringify({
-          name: "TTFB",
-          value: 400,
-          rating: "good",
-          navigationType: "navigate",
-        }),
-        "http://localhost",
-      ),
-    )
-
-    expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({
-      ok: false,
-      code: "unavailable",
-    })
-  })
-
-  it("returns 503 when service-role configuration is missing", async () => {
+  it("returns 410 without service-role configuration", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "")
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "")
 
     const response = await POST(
       createRequest(createPayload(), "http://localhost"),
     )
 
-    expect(response.status).toBe(503)
-    expect(await response.json()).toEqual({
-      ok: false,
-      code: "unavailable",
-    })
-    expect(mocks.from).not.toHaveBeenCalled()
+    await expectPaused(response)
+    expectNoPersistence()
   })
 
-  it("accepts documented navigation types", async () => {
-    for (const navigationType of [
-      "back-forward",
-      "back-forward-cache",
-      "restore",
-      "soft-navigation",
-    ]) {
+  it("resists a 100-request flood with varying Origin and body", async () => {
+    const origins = [
+      "http://localhost",
+      "https://evil.example",
+      undefined,
+      "null",
+    ]
+    const bodies = [createPayload(), "{", "x".repeat(2049), ""]
+
+    for (let index = 0; index < 100; index += 1) {
       const response = await POST(
-        createRequest(createPayload(navigationType), "http://localhost"),
+        createRequest(bodies[index % bodies.length], origins[index % origins.length]),
       )
 
-      expect(response.status).toBe(200)
+      expect(response.status).toBe(410)
+      expect(response.headers.get("Cache-Control")).toBe("no-store")
+      expect(await response.json()).toEqual({ ok: false, code: "paused" })
     }
-  })
 
-  it("rejects requests without Origin", async () => {
-    const response = await POST(createRequest(createPayload()))
-
-    expect(response.status).toBe(403)
-    expect(mocks.insert).not.toHaveBeenCalled()
+    expectNoPersistence()
   })
 })

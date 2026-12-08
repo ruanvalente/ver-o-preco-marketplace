@@ -49,6 +49,40 @@ require_command() { command -v "$1" >/dev/null || { echo "Missing required comma
 is_local_url() {
   [[ "$1" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+$ ]]
 }
+use_single_initialization() {
+  local containers volumes networks
+  [[ "${E2E_SINGLE_INIT:-0}" == 1 &&
+    "${GITHUB_ACTIONS:-}" == true &&
+    "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+    "${RUNNER_OS:-}" == Linux &&
+    ! -e "$CANONICAL_WORKSPACE" ]] || return 1
+  containers="$(docker ps -a --filter "name=$PROJECT_ID" --format '{{.Names}}' 2>/dev/null)" || return 1
+  volumes="$(docker volume ls --filter "name=$PROJECT_ID" --format '{{.Name}}' 2>/dev/null)" || return 1
+  networks="$(docker network ls --filter "name=$PROJECT_ID" --format '{{.Name}}' 2>/dev/null)" || return 1
+  [[ -z "$containers" && -z "$volumes" && -z "$networks" ]]
+}
+verify_single_initialization() {
+  local expected applied env_file api_url anon_key
+  expected="$(printf '%s\n' "$WORKSPACE"/supabase/migrations/*.sql |
+    sed -E 's#^.*/([0-9]+)_.*#\1#' | LC_ALL=C sort)" || return 1
+  applied="$(docker exec "supabase_db_$PROJECT_ID" psql -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 \
+    -c 'select version from supabase_migrations.schema_migrations' 2>/dev/null | LC_ALL=C sort)" || return 1
+  if [[ "$expected" != "$applied" ]]; then
+    echo "As migrations aplicadas diferem das migrations esperadas no E2E." >&2
+    return 1
+  fi
+
+  env_file="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-supabase-status.XXXXXX")" || return 1
+  register_temp_file "$env_file"
+  (cd "$WORKSPACE" && supabase status -o env >"$env_file" 2>/dev/null) || return 1
+  api_url="$(sed -n 's/^export //; s/^API_URL=//p' "$env_file" | head -n1 | tr -d '"')" || return 1
+  anon_key="$(sed -n 's/^export //; s/^ANON_KEY=//p' "$env_file" | head -n1 | tr -d '"')" || return 1
+  rm -f -- "$env_file"
+  is_local_url "$api_url" && [[ -n "$anon_key" ]] || return 1
+  E2E_VERIFY_API_URL="$api_url" E2E_VERIFY_ANON_KEY="$anon_key" \
+    node "$ROOT/scripts/e2e/verify-seed.mjs" \
+    "$WORKSPACE/e2e-password" "${E2E_NAMESPACE}_0"
+}
 wait_for_local_supabase() {
   local env_file api_url="" anon_key="" http_code="" deadline=$((SECONDS + READINESS_TIMEOUT))
   env_file="$(mktemp "${TMPDIR:-/tmp}/ver-o-preco-supabase-status.XXXXXX")"
@@ -150,6 +184,9 @@ case "${1:-}" in
     case "$WORKER_ID" in *[!A-Za-z0-9.-]*) echo "E2E_WORKER_ID inválido." >&2; exit 1 ;; esac
     phase_end 0
     phase_begin stale_cleanup
+    workspace_is_allowed || { echo "Workspace E2E fora das raízes permitidas." >&2; exit 1; }
+    single_init=0
+    if use_single_initialization; then single_init=1; fi
     remove_stale_project_containers
     remove_owned_workspace
     phase_end 0
@@ -214,12 +251,21 @@ EOF
     phase_begin initial_readiness
     wait_for_local_supabase
     phase_end 0
-    phase_begin local_reset
-    (cd "$WORKSPACE" && supabase db reset --yes)
-    phase_end 0
-    phase_begin post_reset_readiness
-    wait_for_local_supabase
-    phase_end 0
+    if [ "$single_init" -eq 1 ]; then
+      phase_begin verify_single_initialization
+      if ! verify_single_initialization; then
+        echo "Inicialização única do Supabase não verificada; use o modo com reset no CI." >&2
+        exit 1
+      fi
+      phase_end 0
+    else
+      phase_begin local_reset
+      (cd "$WORKSPACE" && supabase db reset --yes)
+      phase_end 0
+      phase_begin post_reset_readiness
+      wait_for_local_supabase
+      phase_end 0
+    fi
     ;;
   stop)
     require_command supabase

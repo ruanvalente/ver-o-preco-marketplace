@@ -1,12 +1,23 @@
 # Observability and performance
 
-Status: issue #99 implementation reconciliation (2026-12-02). The existing Web
-Vitals plumbing is covered by an internal Supabase-backed collector. No paid
-APM or paid service was added. The collector requires
+Status (07/12/2026): **Web Vitals collection is paused** (issue #118,
+ADR-0016). The browser reporter no longer sends beacons in any environment;
+it keeps development console logging and sanitization. `POST
+/api/observability/web-vitals` now returns `410` with
+`{ ok: false, code: "paused" }`, `Cache-Control: no-store`, without reading
+headers/body or touching Supabase. There is no reader for
+`web_vital_events`; the table, existing data and migrations were preserved.
+Sections 1–3 below describe the pre-pause #99 implementation as history.
+
+## Histórico — issue #99 (2026-12-02, antes da pausa)
+
+Status histórico: issue #99 implementation reconciliation (2026-12-02). The
+existing Web Vitals plumbing was covered by an internal Supabase-backed
+collector. No paid APM or paid service was added. The collector required
 `SUPABASE_SERVICE_ROLE_KEY` as a server-only deployment secret. Decision D4
 applies: no performance change without measured evidence.
 
-## 1. Current state
+## 1. Instrumented state (historical)
 
 Web Vitals are collected in the browser with the Next.js App Router hook and a
 small, dependency-free reporter:
@@ -54,7 +65,7 @@ and `src/features/products/components/detail/product-gallery.tsx:46` sets it
 only for the active first image. The earlier audit decision to keep it out of
 scope is recorded in `docs/plans/015-issue-24-performance-audit.md:9`.
 
-## 2. Gaps and constraints
+## 2. Gaps and constraints (historical)
 
 - The internal collector route and migration are implemented, but
   `migrations/0017_web_vital_events.sql` has not been applied to any
@@ -83,7 +94,7 @@ scope is recorded in `docs/plans/015-issue-24-performance-audit.md:9`.
 - Any future performance change (including changing `priority` behavior) must
   be justified by measured evidence, not by assumption.
 
-## 3. Issue #99 — delivered vs pending
+## 3. Issue #99 — delivered vs pending (historical)
 
 Reconciliation of `FEAT: Configure Web Vitals collector and establish
 performance baseline` (#99). The route, migration and reporter fallback are

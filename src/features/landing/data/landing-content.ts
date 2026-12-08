@@ -1,6 +1,6 @@
 import {
-  BadgeCheck,
-  Bell,
+  Heart,
+  Images,
   Camera,
   Clock,
   Filter,
@@ -36,14 +36,14 @@ export const landingNavItems: LandingLink[] = [
 
 export const heroTrustItems = [
   "Taxa zero",
-  "100% seguro",
-  "Suporte regional",
+  "Conversa pelo chat",
+  "No Pará",
 ] as const;
 
 export const finalCtaTrustItems = [
   "Cadastro grátis",
-  "Sem taxa",
-  "Suporte regional",
+  "Sem comissão",
+  "No Pará",
 ] as const;
 
 export const painPoints: LandingFeature[] = [
@@ -75,7 +75,7 @@ export const painPoints: LandingFeature[] = [
 
 export const valuePropositions: LandingFeature[] = [
   {
-    title: "Lucro 100% seu",
+    title: "Você fica com o valor da venda",
     description:
       "Anuncie de graça e receba o valor combinado direto do comprador. Sem comissão sobre a venda.",
     icon: PiggyBank,
@@ -85,7 +85,7 @@ export const valuePropositions: LandingFeature[] = [
   {
     title: "Privacidade preservada",
     description:
-      "Seu telefone e e-mail não ficam expostos. A conversa acontece no chat da plataforma, no seu tempo.",
+      "Seu telefone e e-mail ficam fora do anúncio. Converse pelo chat da plataforma.",
     icon: ShieldCheck,
     tone: "primary",
     badge: { label: "Você no controle", tone: "muted" },
@@ -118,7 +118,7 @@ export const technologyFeatures: LandingFeature[] = [
     badge: { label: "Disponível", tone: "success" },
   },
   {
-    title: "Publicação em 2 minutos",
+    title: "Publicação de anúncios",
     description:
       "Fotos, descrição e preço. Um fluxo curto para colocar seu produto no ar sem burocracia.",
     icon: Clock,
@@ -126,34 +126,34 @@ export const technologyFeatures: LandingFeature[] = [
     badge: { label: "Disponível", tone: "success" },
   },
   {
-    title: "Dashboard do vendedor",
+    title: "Painel do vendedor",
     description:
-      "Acompanhe anúncios, mensagens e o desempenho das suas vendas em um só lugar.",
+      "Acompanhe seus anúncios e conversas e atualize o status das suas vendas.",
     icon: LayoutDashboard,
     tone: "muted",
-    badge: { label: "Em breve", tone: "muted" },
+    badge: { label: "Disponível", tone: "success" },
   },
   {
-    title: "Selos e reputação",
+    title: "Favoritos",
     description:
-      "Sinais de confiança construídos a partir do histórico e da presença de cada perfil.",
-    icon: BadgeCheck,
+      "Salve os anúncios que você quer consultar mais tarde.",
+    icon: Heart,
     tone: "primary",
-    badge: { label: "Em breve", tone: "muted" },
+    badge: { label: "Disponível", tone: "success" },
   },
   {
-    title: "Notificações em tempo real",
+    title: "Fotos nos anúncios",
     description:
-      "Receba um aviso quando alguém demonstrar interesse ou responder à sua mensagem.",
-    icon: Bell,
+      "Adicione várias fotos e escolha a imagem principal do anúncio.",
+    icon: Images,
     tone: "secondary",
-    badge: { label: "Em breve", tone: "muted" },
+    badge: { label: "Disponível", tone: "success" },
   },
 ];
 
 export const howItWorksSteps: LandingStep[] = [
   {
-    title: "Crie sua conta em segundos",
+    title: "Crie sua conta",
     description:
       "Cadastro gratuito com e-mail. Você só precisa de alguns dados para começar.",
     icon: UserPlus,
@@ -165,7 +165,7 @@ export const howItWorksSteps: LandingStep[] = [
     icon: Camera,
   },
   {
-    title: "Negocie pelo Chat Seguro",
+    title: "Negocie pelo chat",
     description:
       "Tire dúvidas e combine os detalhes diretamente com o comprador ou vendedor.",
     icon: MessageSquareLock,
@@ -180,9 +180,9 @@ export const howItWorksSteps: LandingStep[] = [
 
 export const securityFeatures: LandingFeature[] = [
   {
-    title: "Autenticação com Supabase",
+    title: "Acesso à sua conta",
     description:
-      "Sua conta é protegida por um dos serviços de autenticação mais confiáveis do mercado, com sessões seguras e recuperação de acesso.",
+      "Entre com seu e-mail e senha. Se esquecer a senha, peça um link para recuperar o acesso.",
     icon: ShieldUser,
     tone: "primary",
   },
@@ -196,7 +196,7 @@ export const securityFeatures: LandingFeature[] = [
   {
     title: "Contato pela plataforma",
     description:
-      "Mantenha a conversa no chat e acione os canais de denúncia se algo parecer fora do combinado. Sua segurança vem primeiro.",
+      "Converse pelo chat para combinar os detalhes sem precisar divulgar seu telefone ou e-mail no anúncio.",
     icon: MessageSquareWarning,
     tone: "muted",
   },
@@ -226,7 +226,7 @@ export const footerColumns: LandingFooterColumn[] = [
     links: [
       { label: "Explorar produtos", href: "/" },
       { label: "Como comprar", href: "#como-funciona" },
-      { label: "Chat seguro", href: "#seguranca" },
+      { label: "Contato pela plataforma", href: "#seguranca" },
     ],
   },
   {
@@ -245,7 +245,7 @@ export const footerColumns: LandingFooterColumn[] = [
       { label: "Ananindeua", href: "#polos" },
       { label: "Castanhal", href: "#polos" },
       { label: "Santarém", href: "#polos" },
-      { label: "Central de ajuda", href: "#suporte" },
+      { label: "Informações e links", href: "#suporte" },
     ],
   },
 ];

@@ -455,12 +455,12 @@ export async function createListing({
       .select("id")
       .single();
 
-    if (insertError || !created) {
+    if (insertError || typeof created?.id !== "string") {
       console.error("[listings] createListing insert", insertError);
       return { ok: false, error: SAVE_ERROR };
     }
 
-    const listingId = created.id as string;
+    const listingId = created.id;
 
     if (images.length > 0) {
       const { error: imageError } = await supabase.rpc(

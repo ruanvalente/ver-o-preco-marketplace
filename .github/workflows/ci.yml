@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      reset_supabase:
+        description: Run the explicit Supabase reset in disposable test jobs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -150,6 +155,8 @@ jobs:
 
       - name: Provision ephemeral Supabase
         id: provision
+        env:
+          E2E_SINGLE_INIT: ${{ inputs.reset_supabase && '0' || '1' }}
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM
@@ -249,6 +256,8 @@ jobs:
 
       - name: Provision ephemeral Supabase (migrations intact)
         id: provision
+        env:
+          E2E_SINGLE_INIT: ${{ inputs.reset_supabase && '0' || '1' }}
         run: |
           status_file="$(mktemp "$RUNNER_TEMP/ver-o-preco-supabase-status.XXXXXX")"
           trap 'rm -f -- "$status_file"' EXIT INT TERM

@@ -30,7 +30,7 @@ export function FinalCtaSection() {
 
         <p className="mt-4 max-w-2xl text-pretty text-base leading-relaxed text-primary-foreground/80 sm:text-lg">
           Anuncie o que está parado ou encontre algo perto de você. O
-          Ver-o-Preço é gratuito para começar.
+          Crie sua conta grátis e anuncie sem comissão sobre a venda.
         </p>
 
         <Button

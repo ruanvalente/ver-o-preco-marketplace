@@ -52,48 +52,23 @@ describe("reportWebVital", () => {
     expect(sendBeacon).not.toHaveBeenCalled();
   });
 
-  it("sends a beacon to the configured endpoint in production", () => {
+  it("never sends a beacon in production, with or without an endpoint", () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_WEB_VITALS_ENDPOINT", "https://collector.test/vitals");
 
-    reportWebVital(metric({ name: "INP", value: 120 }));
-
-    expect(sendBeacon).toHaveBeenCalledTimes(1);
-    const [endpoint, body] = sendBeacon.mock.calls[0] as [string, string];
-    expect(endpoint).toBe("https://collector.test/vitals");
-    expect(body).toBe(
-      JSON.stringify({
-        name: "INP",
-        value: 120,
-        rating: "good",
-        navigationType: "navigate",
-        navigationURL: "/products/:id",
-      }),
-    );
-    expect(consoleInfo).not.toHaveBeenCalled();
-  });
-
-  it("uses the internal collector in production without an explicit endpoint", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_WEB_VITALS_ENDPOINT", "");
-
-    reportWebVital(metric());
-
-    expect(sendBeacon).toHaveBeenCalledWith(
+    for (const endpoint of [
+      "https://collector.test/vitals",
       "/api/observability/web-vitals",
-      expect.any(String),
-    );
+      "",
+    ]) {
+      vi.stubEnv("NEXT_PUBLIC_WEB_VITALS_ENDPOINT", endpoint);
+
+      expect(() =>
+        reportWebVital(metric({ name: "INP", value: 120 })),
+      ).not.toThrow();
+    }
+
+    expect(sendBeacon).not.toHaveBeenCalled();
     expect(consoleInfo).not.toHaveBeenCalled();
-  });
-
-  it("does not throw when the transport fails", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("NEXT_PUBLIC_WEB_VITALS_ENDPOINT", "https://collector.test/vitals");
-    sendBeacon.mockImplementation(() => {
-      throw new Error("offline");
-    });
-
-    expect(() => reportWebVital(metric())).not.toThrow();
   });
 
   it("omits an invalid navigation URL", () => {
