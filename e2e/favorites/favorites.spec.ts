@@ -72,7 +72,8 @@ e2e.describe("autenticação e favoritos", () => {
     const product = page.getByRole("article").filter({ hasText: productTitle });
 
     const removeFavoriteIfPresent = async (): Promise<void> => {
-      await page.goto("/products");
+      // Scope by q to avoid displacement when other E2E namespaces seed extra products.
+      await page.goto(`/products?q=${encodeURIComponent(productTitle)}`);
       await expect(product).toBeVisible();
       const remove = product.getByRole("button", {
         name: `Remover ${productTitle} dos favoritos`,

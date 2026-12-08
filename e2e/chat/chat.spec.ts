@@ -14,13 +14,15 @@ function uniqueMessage(text: string): string {
 }
 
 async function openSeededProduct(page: Page, parallelIndex: number): Promise<void> {
-  await page.goto("/products");
+  const title = seedProductTitle(parallelIndex);
+  // Scope by q to avoid displacement when other E2E namespaces seed extra products.
+  await page.goto(`/products?q=${encodeURIComponent(title)}`);
   await page
-    .getByRole("link", { name: `Ver detalhes de ${seedProductTitle(parallelIndex)}` })
+    .getByRole("link", { name: `Ver detalhes de ${title}` })
     .first()
     .click();
   await expect(
-    page.getByRole("heading", { name: seedProductTitle(parallelIndex) }),
+    page.getByRole("heading", { name: title }),
   ).toBeVisible();
 }
 
