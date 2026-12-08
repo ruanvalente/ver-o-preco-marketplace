@@ -2,16 +2,23 @@ import { expect } from "@playwright/test";
 
 import { e2e } from "../fixtures";
 import { e2ePassword } from "../e2e-password";
-import { createConfirmedUser, expectNoRawSupabaseError, generateRecoveryLink, uniqueEmail } from "./helpers";
+import { createConfirmedUser, expectNoRawSupabaseError, getRecoveryLinkFromLocalMail, uniqueEmail } from "./helpers";
 
 e2e.describe("redefinição de senha", () => {
   e2e("redefine senha com link de recuperação local e permite novo login", async ({ publicContext }, testInfo) => {
     const page = await publicContext.newPage();
     const email = uniqueEmail("reset", testInfo.parallelIndex);
     await createConfirmedUser(page.request, email);
-    const actionLink = await generateRecoveryLink(page.request, email);
 
-    await page.goto(actionLink);
+    await page.goto("/forgot-password");
+    await page.getByLabel("E-mail").fill(email);
+    await page.getByRole("button", { name: "Enviar link de recuperação" }).click();
+    await expect(
+      page.getByText(/Se este e-mail estiver cadastrado, enviaremos um link/i),
+    ).toBeVisible({ timeout: 20_000 });
+
+    const recoveryLink = await getRecoveryLinkFromLocalMail(page.request, email);
+    await page.goto(recoveryLink);
     await expect(page).toHaveURL(/\/reset-password(?:\?.*)?$/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "Redefinir senha" })).toBeVisible();
 

@@ -10,7 +10,7 @@ e2e.describe("recuperação de acesso", () => {
     await expect(
       page.getByRole("heading", { name: "Recuperação de Acesso" }),
     ).toBeVisible();
-    await expect(page.getByText(/Informe o e-mail cadastrado/i)).toBeVisible();
+    await expect(page.getByText(/Nesta etapa, você informa o e-mail cadastrado/i)).toBeVisible();
 
     await page.getByRole("link", { name: "Enviar link de recuperação" }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);

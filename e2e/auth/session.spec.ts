@@ -40,7 +40,7 @@ e2e.describe("sessão e rotas protegidas", () => {
     const page = await buyerContext.newPage();
 
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: /Seu painel|Painel do vendedor/i })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: /Olá,/i })).toBeVisible({ timeout: 20_000 });
 
     await page.getByRole("button", { name: /Menu da conta de/i }).first().click();
     // Logout is a form submit button rendered inside the account menu.
