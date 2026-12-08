@@ -90,42 +90,69 @@ export async function createConfirmedUser(
   return { userId: body.id, email: body.email };
 }
 
-function inbucketUrl(): string {
+function localMailUrl(): string {
   const values = readStatusValues();
   const url = values.get("MAILPIT_URL") ?? values.get("INBUCKET_URL") ?? "http://127.0.0.1:54324";
   if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/.test(url)) {
-    throw new Error("Inbucket/Mailpit URL from local Supabase is not local.");
+    throw new Error("Local mail URL from Supabase status is not local.");
   }
   return url;
+}
+
+function extractRecoveryLink(text: string): string | null {
+  const match = text.match(/https?:\/\/[^\s"'<>]+\/auth\/v1\/verify[^\s"'<>]*/);
+  return match ? match[0].replace(/&amp;/g, "&") : null;
+}
+
+async function findLinkInMailpit(request: APIRequestContext, base: string, email: string): Promise<string | null> {
+  const list = await request.get(`${base}/api/v1/messages?limit=50`);
+  if (!list.ok()) return null;
+  const payload = (await list.json()) as { messages?: Array<{ ID?: string; To?: Array<{ Address?: string }> }> };
+  const messages = payload.messages ?? [];
+  for (const msg of [...messages].reverse()) {
+    const to = (msg.To ?? []).some((r) => r.Address?.toLowerCase() === email.toLowerCase());
+    if (!to || !msg.ID) continue;
+    const detail = await request.get(`${base}/api/v1/message/${encodeURIComponent(msg.ID)}`);
+    if (!detail.ok()) continue;
+    const body = (await detail.json()) as { Text?: string; HTML?: string };
+    const link = extractRecoveryLink(`${body.Text ?? ""}\n${body.HTML ?? ""}`);
+    if (link) return link;
+  }
+  return null;
+}
+
+async function findLinkInInbucket(request: APIRequestContext, base: string, email: string): Promise<string | null> {
+  const mailbox = email.split("@")[0];
+  const list = await request.get(`${base}/api/v1/mailbox/${encodeURIComponent(mailbox)}`);
+  if (!list.ok()) return null;
+  const messages = (await list.json()) as Array<{ id?: string; "message-id"?: string }>;
+  for (const msg of [...messages].reverse()) {
+    const id = msg.id ?? msg["message-id"];
+    if (!id) continue;
+    const detail = await request.get(`${base}/api/v1/mailbox/${encodeURIComponent(mailbox)}/${encodeURIComponent(id)}`);
+    if (!detail.ok()) continue;
+    const body = (await detail.json()) as { body?: { text?: string; html?: string }; Text?: string };
+    const text = [body.body?.text, body.body?.html, body.Text].find(Boolean) ?? "";
+    const link = extractRecoveryLink(text);
+    if (link) return link;
+  }
+  return null;
 }
 
 export async function getRecoveryLinkFromLocalMail(
   request: APIRequestContext,
   email: string,
 ): Promise<string> {
-  const base = inbucketUrl();
-  const mailbox = email.split("@")[0];
+  const base = localMailUrl();
   const deadline = Date.now() + 20_000;
 
   while (Date.now() < deadline) {
-    const list = await request.get(`${base}/api/v1/mailbox/${encodeURIComponent(mailbox)}`);
-    if (list.ok()) {
-      const messages = (await list.json()) as Array<{ id?: string; "message-id"?: string }>;
-      for (const msg of [...messages].reverse()) {
-        const id = msg.id ?? msg["message-id"];
-        if (!id) continue;
-        const detail = await request.get(`${base}/api/v1/mailbox/${encodeURIComponent(mailbox)}/${encodeURIComponent(id)}`);
-        if (!detail.ok()) continue;
-        const body = (await detail.json()) as { body?: { text?: string; html?: string }; Text?: string };
-        const text = [body.body?.text, body.body?.html, body.Text].find(Boolean) ?? "";
-        const match = text.match(/https?:\/\/[^\s"'<>]+\/auth\/v1\/verify[^\s"'<>]*/);
-        if (match) return match[0].replace(/&amp;/g, "&");
-      }
-    }
+    const link = (await findLinkInMailpit(request, base, email)) ?? (await findLinkInInbucket(request, base, email));
+    if (link) return link;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
-  throw new Error("Recovery email was not found in local Inbucket/Mailpit.");
+  throw new Error("Recovery email was not found in local Supabase mail (Mailpit/Inbucket).");
 }
 
 export async function expectNoRawSupabaseError(page: Page): Promise<void> {
