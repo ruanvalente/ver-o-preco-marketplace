@@ -25,7 +25,8 @@ e2e.describe("detalhe de produto", () => {
 
     await expect(page.getByRole("heading", { name: mainTitle, level: 1 })).toBeVisible();
     await expect(page.getByText("Deterministic E2E fixture")).toBeVisible();
-    await expect(page.getByText("R$ 10", { exact: true })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(main.getByText("R$ 10", { exact: true })).toBeVisible();
     const sellerSection = page.getByRole("region", { name: "Informações do vendedor" });
     await expect(sellerSection.getByRole("link", { name: `E2E Seller ${namespace}` })).toBeVisible();
 
