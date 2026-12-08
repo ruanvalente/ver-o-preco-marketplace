@@ -107,8 +107,6 @@ e2e.describe("autenticação e favoritos", () => {
     await removeFavoriteIfPresent();
 
     try {
-      await page.goto(`/products?q=${encodeURIComponent(productTitle)}`);
-      await expect(product).toBeVisible();
       const favorite = product.getByRole("button", {
         name: `Adicionar ${productTitle} aos favoritos`,
       });

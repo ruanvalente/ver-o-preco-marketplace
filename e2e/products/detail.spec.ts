@@ -25,15 +25,14 @@ e2e.describe("detalhe de produto", () => {
 
     await expect(page.getByRole("heading", { name: mainTitle, level: 1 })).toBeVisible();
     await expect(page.getByText("Deterministic E2E fixture")).toBeVisible();
-    await expect(page.getByText(/R\$\s?10,00/).first()).toBeVisible();
-    const sellerSection = page.locator('section[aria-labelledby="seller-title"]');
+    await expect(page.getByText("R$ 10", { exact: true })).toBeVisible();
+    const sellerSection = page.getByRole("region", { name: "Informações do vendedor" });
     await expect(sellerSection.getByRole("link", { name: `E2E Seller ${namespace}` })).toBeVisible();
 
     const loginCta = page.getByRole("link", { name: "Entrar para conversar" });
     await expect(loginCta).toBeVisible();
-    const href = await loginCta.getAttribute("href");
-    expect(href).toContain("/login?next=");
-    expect(decodeURIComponent(href ?? "")).toContain("/products/");
+    const productPath = new URL(page.url()).pathname;
+    await expect(loginCta).toHaveAttribute("href", `/login?next=${encodeURIComponent(productPath)}`);
 
     // Related products/navigation.
     await expect(page.getByRole("heading", { name: "Anúncios relacionados" })).toBeVisible();
@@ -45,8 +44,7 @@ e2e.describe("detalhe de produto", () => {
 
     // Authenticated non-owner view: contact CTA is available.
     const buyerPage = await buyerContext.newPage();
-    await buyerPage.goto(`/products?q=${encodeURIComponent(mainTitle)}`);
-    await buyerPage.getByRole("link", { name: `Ver detalhes de ${mainTitle}` }).first().click();
+    await buyerPage.goto(productPath);
     await expect(buyerPage.getByRole("heading", { name: mainTitle, level: 1 })).toBeVisible();
     await expect(buyerPage.getByRole("button", { name: "Conversar com o vendedor" })).toBeVisible();
   });

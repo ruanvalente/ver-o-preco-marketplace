@@ -55,7 +55,10 @@ e2e.describe("catálogo de produtos", () => {
     const categorySlug = `e2e-${namespace.replace(/_/g, "-")}`;
 
     // Pagination/limit preserves filters in URL.
-    await page.goto(`/products?category=${encodeURIComponent(categorySlug)}&sort=price_asc&pageSize=1&page=2`);
+    const firstPage = `/products?category=${encodeURIComponent(categorySlug)}&sort=price_asc&pageSize=1`;
+    await page.goto(firstPage);
+    await expect(page.getByRole("link", { name: `Ver detalhes de ${mainTitle}` }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Próxima página" }).click();
     await expect(page).toHaveURL(new RegExp(`category=${categorySlug}`));
     await expect(page).toHaveURL(/sort=price_asc/);
     await expect(page).toHaveURL(/pageSize=1/);
@@ -66,9 +69,10 @@ e2e.describe("catálogo de produtos", () => {
     await expect(page.getByRole("link", { name: `Ver detalhes de ${relatedTitle}` }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: `Ver detalhes de ${mainTitle}` })).toHaveCount(0);
 
-    // Empty state for active filters.
-    await page.goto(`/products?q=nao-existe-${namespace}-xyz&category=${encodeURIComponent(categorySlug)}`);
-    await expect(page.getByRole("heading", { name: "Nenhum anúncio encontrado" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Limpar filtros" })).toBeVisible();
+    // Use a price above the fixtures instead of relying on fuzzy search to return no matches.
+    await page.goto(`/products?category=${encodeURIComponent(categorySlug)}&minPrice=1000000`);
+    const emptyHeading = page.getByRole("heading", { name: "Nenhum anúncio encontrado" });
+    await expect(emptyHeading).toBeVisible();
+    await expect(emptyHeading.locator("..").getByRole("link", { name: "Limpar filtros" })).toHaveAttribute("href", "/products");
   });
 });
