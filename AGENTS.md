@@ -33,7 +33,7 @@ Se duas fontes conflitarem, use a ordem: intenção explícita do usuário → s
 ## 1. Ferramentas e comandos
 
 - Use **bun** para instalar e executar scripts (`bun add`, `bunx`, `bun run ...`).
-- Stack atual: Next.js 16.4.6 (App Router), React 19.3, TypeScript strict, Tailwind CSS v4 (CSS-first), primitivas compatíveis com shadcn/ui em `src/components/ui/`, Supabase (`@supabase/ssr`).
+- Stack atual: Next.js 16.5.2 (App Router), React 19.3, TypeScript strict, Tailwind CSS v4 (CSS-first), primitivas compatíveis com shadcn/ui em `src/components/ui/`, Supabase (`@supabase/ssr`).
 - **Antes de escrever código Next.js**, leia o guia correspondente em `node_modules/next/dist/docs/`.
 - Quality gates obrigatórios antes de declarar trabalho concluído:
   `bun run typecheck`, `bun run lint`, `bun run test`, `bun run build`.
